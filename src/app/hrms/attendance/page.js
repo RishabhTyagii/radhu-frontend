@@ -16,6 +16,13 @@ export default function HRMSAttendance() {
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
 
+  const isSundayDate = (dateStr) => {
+    if (!dateStr) return false;
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return dt.getDay() === 0;
+  };
+
   useEffect(() => {
     fetchData();
   }, [date]);
@@ -44,13 +51,23 @@ export default function HRMSAttendance() {
       });
     }
 
+    const isSunday = isSundayDate(date);
+    const defaultStatus = isSunday ? 'Week Off' : 'Absent';
+    const defaultRemarks = isSunday ? 'Sunday / Weekly Off' : '';
+
     const map = {};
     if (empRes) {
       empRes.forEach((e) => {
         if (savedMap[e.id]) {
           map[e.id] = savedMap[e.id];
         } else {
-          map[e.id] = { status: 'Absent', working_hours: '0', overtime_hours: '0', leave_type: '', remarks: '' };
+          map[e.id] = {
+            status: defaultStatus,
+            working_hours: '0',
+            overtime_hours: '0',
+            leave_type: '',
+            remarks: defaultRemarks,
+          };
         }
       });
     }
@@ -138,6 +155,21 @@ export default function HRMSAttendance() {
     setAttendanceMap(nextMap);
   };
 
+  const markAllWeekOff = () => {
+    const nextMap = { ...attendanceMap };
+    filteredEmployees.forEach((e) => {
+      nextMap[e.id] = {
+        ...(nextMap[e.id] || {}),
+        status: 'Week Off',
+        working_hours: '0',
+        overtime_hours: '0',
+        leave_type: '',
+        remarks: 'Sunday / Weekly Off',
+      };
+    });
+    setAttendanceMap(nextMap);
+  };
+
   const filteredEmployees = employees.filter((emp) => {
     if (deptFilter && String(emp.department) !== String(deptFilter)) return false;
     if (search) {
@@ -157,9 +189,20 @@ export default function HRMSAttendance() {
       <div className="container">
         <div className="page-header">
           <div>
-            <h1>📅 Daily Attendance Register</h1>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>
-              Default: <strong>Absent</strong> (Select Present/Half Day & Overtime hours for active workers)
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <h1 style={{ margin: 0 }}>📅 Daily Attendance Register</h1>
+              {isSundayDate(date) && (
+                <span className="badge" style={{ background: '#ede9fe', color: '#6d28d9', border: '1px solid #c4b5fd', fontWeight: 700, padding: '5px 12px', fontSize: '0.82rem', borderRadius: '6px' }}>
+                  <i className="fas fa-calendar-check" style={{ marginRight: '6px' }}></i> Sunday Mode: Auto Week Off Active
+                </span>
+              )}
+            </div>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginTop: '4px', marginBottom: 0 }}>
+              {isSundayDate(date) ? (
+                <>Sunday Default: <strong style={{ color: '#6d28d9' }}>Week Off</strong> (Aap kisi bhi worker ko edit karke Present/OT mark kar sakte hain, baaki sab Week Off rahenge)</>
+              ) : (
+                <>Default: <strong>Absent</strong> (Select Present/Half Day & Overtime hours for active workers)</>
+              )}
             </p>
           </div>
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -168,7 +211,7 @@ export default function HRMSAttendance() {
               className="form-input"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              style={{ width: '160px' }}
+              style={{ width: '160px', fontWeight: 700 }}
             />
             <button onClick={markAllPresent} className="btn" style={{ background: '#dcfce7', color: '#15803d', fontWeight: 600 }}>
               Mark Filtered Present
@@ -178,6 +221,9 @@ export default function HRMSAttendance() {
             </button>
             <button onClick={markAllHoliday} className="btn" style={{ background: '#fef3c7', color: '#d97706', fontWeight: 600 }}>
               Mark Filtered Holiday
+            </button>
+            <button onClick={markAllWeekOff} className="btn" style={{ background: '#ede9fe', color: '#6d28d9', fontWeight: 600 }}>
+              Mark Filtered Week Off
             </button>
             <button onClick={handleSaveBulk} className="btn btn-success" disabled={saving}>
               {saving ? 'Saving...' : 'Save Attendance Sheet'}
@@ -259,9 +305,30 @@ export default function HRMSAttendance() {
                       </thead>
                       <tbody>
                         {groups[dept].map((emp) => {
-                          const att = attendanceMap[emp.id] || { status: 'Absent', working_hours: '0', overtime_hours: '0', leave_type: '', remarks: '' };
+                          const isSun = isSundayDate(date);
+                          const att = attendanceMap[emp.id] || {
+                            status: isSun ? 'Week Off' : 'Absent',
+                            working_hours: '0',
+                            overtime_hours: '0',
+                            leave_type: '',
+                            remarks: isSun ? 'Sunday / Weekly Off' : ''
+                          };
+                          const isWeekOff = att.status === 'Week Off';
+                          const isPresent = att.status === 'Present';
+                          const isAbsent = att.status === 'Absent';
                           return (
-                            <tr key={emp.id} style={{ background: att.status === 'Absent' ? '#fff1f2' : att.status === 'Present' ? '#f0fdf4' : 'transparent' }}>
+                            <tr
+                              key={emp.id}
+                              style={{
+                                background: isAbsent
+                                  ? '#fff1f2'
+                                  : isPresent
+                                  ? '#f0fdf4'
+                                  : isWeekOff
+                                  ? '#f5f3ff'
+                                  : 'transparent'
+                              }}
+                            >
                               <td style={{ fontWeight: 700, color: '#2563eb' }}>{emp.employee_code}</td>
                               <td style={{ fontWeight: 600 }}>{emp.name}</td>
                               <td>
@@ -281,8 +348,8 @@ export default function HRMSAttendance() {
                                     padding: '4px 8px',
                                     width: '120px',
                                     fontWeight: 700,
-                                    color: att.status === 'Present' ? '#16a34a' : att.status === 'Absent' ? '#dc2626' : '#d97706',
-                                    borderColor: att.status === 'Present' ? '#bbf7d0' : att.status === 'Absent' ? '#fecaca' : '#fde68a'
+                                    color: isPresent ? '#16a34a' : isAbsent ? '#dc2626' : isWeekOff ? '#6d28d9' : '#d97706',
+                                    borderColor: isPresent ? '#bbf7d0' : isAbsent ? '#fecaca' : isWeekOff ? '#ddd6fe' : '#fde68a'
                                   }}
                                   value={att.status}
                                   onChange={(e) => handleFieldChange(emp.id, 'status', e.target.value)}
@@ -290,8 +357,8 @@ export default function HRMSAttendance() {
                                   <option value="Absent" style={{ color: '#dc2626', fontWeight: 700 }}>Absent</option>
                                   <option value="Present" style={{ color: '#16a34a', fontWeight: 700 }}>Present</option>
                                   <option value="Half Day" style={{ color: '#d97706', fontWeight: 700 }}>Half Day</option>
-                                  <option value="Holiday">Holiday</option>
-                                  <option value="Week Off">Week Off</option>
+                                  <option value="Holiday" style={{ color: '#d97706', fontWeight: 700 }}>Holiday</option>
+                                  <option value="Week Off" style={{ color: '#6d28d9', fontWeight: 700 }}>Week Off</option>
                                 </select>
                               </td>
                               <td>
