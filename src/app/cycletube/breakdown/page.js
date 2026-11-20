@@ -29,10 +29,10 @@ export default function CycleTubeBreakdownDashboard() {
       if (res && res.status === 'success') {
         setData(res);
       } else {
-        setError('Failed to fetch data from backend');
+        setError('Failed to fetch tube category report from server');
       }
     } catch (err) {
-      setError(err?.message || 'Network error');
+      setError(err?.message || 'Network communication error');
     } finally {
       setLoading(false);
     }
@@ -41,248 +41,266 @@ export default function CycleTubeBreakdownDashboard() {
   const grand = data?.grand_totals || {};
   const categories = data?.categories || {};
 
-  // Formatter helpers
+  // Formatter helpers (Indian numbering system)
   const fNum = (n) => (n ?? 0).toLocaleString('en-IN');
   const fCurr = (n) => '₹' + (n ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fRate = (n) => '₹' + (n ?? 0).toFixed(2);
   const fPct = (n) => (n ?? 0).toFixed(1) + '%';
 
   const catKeys = ['MLD', 'JT', 'FT', 'CROWN'];
-  const catColors = {
-    MLD:   { bg: '#EFF6FF', text: '#1D4ED8', border: '#3B82F6', badge: '#DBEAFE' },
-    JT:    { bg: '#ECFDF5', text: '#047857', border: '#10B981', badge: '#D1FAE5' },
-    FT:    { bg: '#FFFBEB', text: '#B45309', border: '#F59E0B', badge: '#FEF3C7' },
-    CROWN: { bg: '#FDF4FF', text: '#A21CAF', border: '#C026D3', badge: '#FAE8FF' },
-  };
 
   return (
-    <div style={{ backgroundColor: '#F8FAFC', minHeight: '100vh', display: 'flex', flexDirection: 'column', fontFamily: 'Inter, system-ui, sans-serif', color: '#0F172A' }}>
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans antialiased selection:bg-blue-500/20 selection:text-blue-900">
       <Navbar />
 
-      <main style={{ flex: 1, padding: '24px 28px', maxWidth: '100%', margin: 0 }}>
-        {/* ── HEADER & TOOLBAR ── */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Header & Controls Bar */}
+        <header className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200">
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <div style={{ width: 38, height: 38, borderRadius: 10, background: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: '18px', boxShadow: '0 2px 4px rgba(124,58,237,0.2)' }}>
-                ⭕
-              </div>
-              <div>
-                <h1 style={{ fontSize: '1.45rem', fontWeight: 800, margin: 0, letterSpacing: '-0.02em', color: '#0F172A' }}>
-                  Cycle Tube 4-Category Breakdown (MLD, JT, FT, CROWN)
-                </h1>
-                <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748B', fontWeight: 500 }}>
-                  Categorized by Type &amp; Brand &bull; Dynamic Cost of Production &bull; Tally Revenue Sync
-                </p>
-              </div>
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex items-center justify-center w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                Cycle Tube 4-Category Breakdown (MLD, JT, FT, CROWN)
+              </h1>
             </div>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              Segmented by Type &amp; Brand &bull; Dynamic Cost of Production &bull; Tally Commercial Sync
+            </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-            {/* Interactive Cost per Kg input */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#FFFFFF', padding: '6px 12px', borderRadius: '8px', border: '1px solid #E2E8F0', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}>
-              <span style={{ fontSize: '0.8rem', color: '#64748B', fontWeight: 600 }}>Cost / Kg:</span>
-              <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#059669' }}>₹</span>
+          <div className="flex items-center gap-3 flex-wrap">
+            {/* Dynamic Cost per Kg Input */}
+            <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-xs">
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Mfg Cost / Kg:</span>
+              <span className="text-xs font-bold text-emerald-600 font-mono">₹</span>
               <input
                 type="number"
                 value={costPerKg}
                 onChange={(e) => setCostPerKg(e.target.value)}
                 onBlur={handleCostBlur}
                 onKeyDown={(e) => e.key === 'Enter' && handleCostBlur()}
-                style={{ width: '60px', border: 'none', fontWeight: 700, color: '#0F172A', fontSize: '0.85rem', outline: 'none' }}
+                className="w-16 font-mono font-bold text-sm text-slate-900 bg-transparent border-none outline-none focus:ring-0"
               />
             </div>
 
-            {/* Month dropdown */}
+            {/* Reporting Period Selector */}
             <select
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              style={{
-                padding: '8px 14px',
-                borderRadius: '8px',
-                border: '1px solid #CBD5E1',
-                backgroundColor: '#FFFFFF',
-                fontWeight: 600,
-                fontSize: '0.85rem',
-                color: '#0F172A',
-                cursor: 'pointer',
-                outline: 'none',
-                boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
-              }}
+              className="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-xs sm:text-sm text-slate-800 shadow-xs outline-none cursor-pointer focus:border-blue-500"
             >
               {(data?.available_months || [{ value: '2026-10', label: 'October 2026' }]).map((m) => (
                 <option key={m.value} value={m.value}>{m.label}</option>
               ))}
             </select>
+
+            <button
+              onClick={() => fetchReport(selectedMonth, costPerKg)}
+              disabled={loading}
+              className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs sm:text-sm shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+            >
+              {loading ? 'Refreshing...' : 'Refresh'}
+            </button>
           </div>
-        </div>
+        </header>
 
         {loading ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '24px' }}>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5 animate-pulse">
             {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} style={{ height: '90px', background: '#E2E8F0', borderRadius: '12px', animation: 'pulse 1.5s infinite' }} />
+              <div key={i} className="h-24 bg-white border border-slate-200 rounded-xl" />
             ))}
           </div>
         ) : error ? (
-          <div style={{ padding: '24px', background: '#FEE2E2', border: '1px solid #EF4444', borderRadius: '12px', color: '#B91C1C', marginBottom: '24px' }}>
-            <strong>Error:</strong> {error} &mdash; <button onClick={() => fetchReport(selectedMonth, costPerKg)} style={{ textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer', color: '#991B1B', fontWeight: 700 }}>Retry</button>
+          <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-sm flex items-center justify-between">
+            <div>
+              <strong className="font-semibold">Query Error:</strong> {error}
+            </div>
+            <button
+              onClick={() => fetchReport(selectedMonth, costPerKg)}
+              className="text-xs font-bold text-rose-700 underline hover:text-rose-900 cursor-pointer"
+            >
+              Retry
+            </button>
           </div>
         ) : (
           <>
-            {/* ── KPI EXECUTIVE CARDS (6 CARDS) ── */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px', marginBottom: '24px' }}>
-              <div style={{ background: '#FFFFFF', padding: '16px 20px', borderRadius: '12px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Total Production</div>
-                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#7C3AED', marginTop: '4px' }}>{fNum(grand.production)} <span style={{ fontSize: '0.85rem', fontWeight: 500, color: '#64748B' }}>pcs</span></div>
-                <div style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 500, marginTop: '2px' }}>Theo Wt: {fNum(grand.theo_wt)} kg</div>
+            {/* Executive KPI Grid (6 Cards) */}
+            <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
+              <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-xs">
+                <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Output</div>
+                <div className="text-2xl font-mono font-bold text-slate-900 mt-1.5 tabular-nums">
+                  {fNum(grand.production)} <span className="text-xs font-normal text-slate-500">pcs</span>
+                </div>
+                <div className="text-xs text-indigo-600 font-medium mt-1">
+                  4 Tube Categories
+                </div>
               </div>
 
-              <div style={{ background: '#FFFFFF', padding: '16px 20px', borderRadius: '12px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Total Dispatches / Sales</div>
-                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0F172A', marginTop: '4px' }}>{fNum(grand.sales_pcs)} <span style={{ fontSize: '0.85rem', fontWeight: 500, color: '#64748B' }}>pcs</span></div>
-                <div style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 500, marginTop: '2px' }}>Total Sales Wt: {fNum(grand.sales_wt)} kg</div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-xs">
+                <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Dispatches</div>
+                <div className="text-2xl font-mono font-bold text-slate-900 mt-1.5 tabular-nums">
+                  {fNum(grand.sales_pcs)} <span className="text-xs font-normal text-slate-500">pcs</span>
+                </div>
+                <div className="text-xs text-slate-500 font-medium mt-1 font-mono tabular-nums">
+                  Weight: {fNum(grand.sales_wt)} kg
+                </div>
               </div>
 
-              <div style={{ background: '#FFFFFF', padding: '16px 20px', borderRadius: '12px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Gross Sales Revenue</div>
-                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#059669', marginTop: '4px' }}>{fCurr(grand.sales_amount)}</div>
-                <div style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 600, marginTop: '2px' }}>Avg {fRate(grand.avg_rate)}/pc &bull; {fRate(grand.realization_per_kg)}/kg</div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-xs">
+                <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Invoiced Revenue</div>
+                <div className="text-2xl font-mono font-bold text-emerald-600 mt-1.5 tabular-nums">
+                  {fCurr(grand.sales_amount)}
+                </div>
+                <div className="text-xs text-slate-500 font-medium mt-1 font-mono tabular-nums">
+                  Avg {fRate(grand.avg_rate)}/pc
+                </div>
               </div>
 
-              <div style={{ background: '#FFFFFF', padding: '16px 20px', borderRadius: '12px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Estimated EBITDA</div>
-                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#2563EB', marginTop: '4px' }}>{fCurr(grand.ebitda)}</div>
-                <div style={{ fontSize: '0.75rem', color: '#2563EB', fontWeight: 700, marginTop: '2px' }}>EBITDA Margin: {fPct(grand.ebitda_pct)}</div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-xs">
+                <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Estimated EBITDA</div>
+                <div className="text-2xl font-mono font-bold text-purple-700 mt-1.5 tabular-nums">
+                  {fCurr(grand.ebitda)}
+                </div>
+                <div className="text-xs font-semibold text-purple-700 mt-1 font-mono tabular-nums">
+                  Margin: {fPct(grand.ebitda_pct)}
+                </div>
               </div>
 
-              <div style={{ background: '#FFFFFF', padding: '16px 20px', borderRadius: '12px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Gross Register Weight</div>
-                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#D97706', marginTop: '4px' }}>{fNum(data?.factory_actual_gross_wt)} <span style={{ fontSize: '0.85rem', fontWeight: 500, color: '#64748B' }}>kg</span></div>
-                <div style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 500, marginTop: '2px' }}>Est Packing: {fNum(grand.est_packing_wt)} kg</div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-xs">
+                <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Plant Actual Wt</div>
+                <div className="text-2xl font-mono font-bold text-amber-700 mt-1.5 tabular-nums">
+                  {fNum(data?.factory_actual_gross_kg)} <span className="text-xs font-normal text-slate-500">kg</span>
+                </div>
+                <div className="text-xs text-slate-500 font-medium mt-1 font-mono tabular-nums">
+                  Theo: {fNum(grand.theo_wt)} kg
+                </div>
               </div>
 
-              <div style={{ background: '#FFFFFF', padding: '16px 20px', borderRadius: '12px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Active SKUs in Month</div>
-                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0F172A', marginTop: '4px' }}>{grand.active_skus} <span style={{ fontSize: '0.85rem', fontWeight: 500, color: '#64748B' }}>items</span></div>
-                <div style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 500, marginTop: '2px' }}>MLD: {categories?.MLD?.totals?.active_skus || 0} &bull; JT: {categories?.JT?.totals?.active_skus || 0} &bull; FT: {categories?.FT?.totals?.active_skus || 0} &bull; Crown: {categories?.CROWN?.totals?.active_skus || 0}</div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-xs">
+                <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Active Catalog SKUs</div>
+                <div className="text-2xl font-mono font-bold text-slate-900 mt-1.5 tabular-nums">
+                  {grand.active_skus} <span className="text-xs font-normal text-slate-500">items</span>
+                </div>
+                <div className="text-xs text-slate-500 font-medium mt-1">
+                  MLD: {categories?.MLD?.totals?.active_skus || 0} &bull; JT: {categories?.JT?.totals?.active_skus || 0}
+                </div>
               </div>
-            </div>
+            </section>
 
-            {/* ── EXECUTIVE SUMMARY TABLE (4 TUBE CATEGORIES) ── */}
-            <div style={{ background: '#FFFFFF', borderRadius: '12px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', marginBottom: '28px', overflow: 'hidden' }}>
-              <div style={{ padding: '14px 20px', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 800, color: '#1E293B' }}>
-                  📊 Cycle Tube Executive Summary &mdash; 4 Distinct Categories (MLD, JT, FT, CROWN)
-                </h3>
-                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748B' }}>
-                  Dynamic @ ₹{costPerKg}/kg Mfg Cost
+            {/* Segment Breakdown Summary Table */}
+            <section className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
+              <div className="px-5 py-3.5 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-indigo-600"></span>
+                  <h2 className="text-sm font-semibold text-slate-900 tracking-tight">
+                    Executive Segment Profitability Matrix &mdash; MLD, JT, FT, and CROWN
+                  </h2>
+                </div>
+                <span className="text-xs font-mono font-medium text-slate-500 bg-white px-2.5 py-1 rounded-md border border-slate-200">
+                  Sensitivity Calibrated @ ₹{costPerKg}/kg Mfg Cost
                 </span>
               </div>
 
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs sm:text-sm">
                   <thead>
-                    <tr style={{ background: '#0F172A', color: '#FFFFFF', fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      <th style={{ padding: '10px 14px' }}>Category</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'center' }}>Active SKUs</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'right' }}>Production (Pcs)</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'right' }}>Theo Wt (Kg)</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'right' }}>Est Packing (Kg)</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'right' }}>Sales (Pcs)</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'right' }}>Gross Revenue (₹)</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'right' }}>Avg Rate (₹/Pc)</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'right' }}>Realization (₹/Kg)</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'right' }}>EBITDA (₹)</th>
-                      <th style={{ padding: '10px 14px', textAlign: 'right' }}>Margin %</th>
+                    <tr className="bg-slate-100/70 border-b border-slate-200 text-slate-600 font-semibold text-xs uppercase tracking-wider">
+                      <th className="py-3 px-4">Category Segment</th>
+                      <th className="py-3 px-3 text-center">Active SKUs</th>
+                      <th className="py-3 px-3 text-right">Production (pcs)</th>
+                      <th className="py-3 px-3 text-right">Theo Wt (kg)</th>
+                      <th className="py-3 px-3 text-right">Est Actual Wt (kg)</th>
+                      <th className="py-3 px-3 text-right">Sales (pcs)</th>
+                      <th className="py-3 px-4 text-right">Gross Revenue</th>
+                      <th className="py-3 px-3 text-right">Avg Rate (₹/pc)</th>
+                      <th className="py-3 px-3 text-right">Realization (₹/kg)</th>
+                      <th className="py-3 px-4 text-right">EBITDA</th>
+                      <th className="py-3 px-4 text-right">Margin %</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {catKeys.map((k, idx) => {
+                  <tbody className="divide-y divide-slate-100 font-sans">
+                    {catKeys.map((k) => {
                       const cat = categories[k] || {};
                       const t = cat.totals || {};
-                      const styleInfo = catColors[k] || {};
                       return (
-                        <tr key={k} style={{ borderBottom: '1px solid #E2E8F0', backgroundColor: idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC' }}>
-                          <td style={{ padding: '12px 14px', fontWeight: 700, color: styleInfo.text, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: styleInfo.border }} />
+                        <tr key={k} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="py-3.5 px-4 font-semibold text-slate-900 flex items-center gap-2">
+                            <span className={`w-2 h-2 rounded-full ${
+                              k === 'MLD' ? 'bg-blue-600' : k === 'JT' ? 'bg-emerald-600' : k === 'FT' ? 'bg-amber-600' : 'bg-purple-600'
+                            }`}></span>
                             {cat.title}
                           </td>
-                          <td style={{ padding: '12px 12px', textAlign: 'center', fontWeight: 600 }}>{t.active_skus}</td>
-                          <td style={{ padding: '12px 12px', textAlign: 'right', fontWeight: 700 }}>{fNum(t.prod_total)}</td>
-                          <td style={{ padding: '12px 12px', textAlign: 'right' }}>{fNum(t.theo_wt)}</td>
-                          <td style={{ padding: '12px 12px', textAlign: 'right' }}>{fNum(t.est_packing_wt)}</td>
-                          <td style={{ padding: '12px 12px', textAlign: 'right', fontWeight: 700 }}>{fNum(t.sales_pcs)}</td>
-                          <td style={{ padding: '12px 12px', textAlign: 'right', fontWeight: 700, color: '#059669' }}>{fCurr(t.sales_amount)}</td>
-                          <td style={{ padding: '12px 12px', textAlign: 'right', fontWeight: 600 }}>{fRate(t.avg_rate)}</td>
-                          <td style={{ padding: '12px 12px', textAlign: 'right', fontWeight: 600 }}>{fRate(t.realization_per_kg)}</td>
-                          <td style={{ padding: '12px 12px', textAlign: 'right', fontWeight: 700, color: t.ebitda >= 0 ? '#7C3AED' : '#DC2626' }}>{fCurr(t.ebitda)}</td>
-                          <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, color: t.ebitda_pct >= 25 ? '#059669' : (t.ebitda_pct >= 10 ? '#D97706' : '#DC2626') }}>
-                            {fPct(t.ebitda_pct)}
+                          <td className="py-3.5 px-3 text-center font-mono text-slate-700 tabular-nums">{t.active_skus}</td>
+                          <td className="py-3.5 px-3 text-right font-mono font-bold text-slate-900 tabular-nums">{fNum(t.prod_total)}</td>
+                          <td className="py-3.5 px-3 text-right font-mono text-slate-600 tabular-nums">{fNum(t.theo_wt)}</td>
+                          <td className="py-3.5 px-3 text-right font-mono text-slate-600 tabular-nums">{fNum(t.est_actual_wt)}</td>
+                          <td className="py-3.5 px-3 text-right font-mono font-bold text-slate-900 tabular-nums">{fNum(t.sales_pcs)}</td>
+                          <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-600 tabular-nums">{fCurr(t.sales_amount)}</td>
+                          <td className="py-3.5 px-3 text-right font-mono text-slate-700 tabular-nums">{fRate(t.avg_rate)}</td>
+                          <td className="py-3.5 px-3 text-right font-mono text-slate-700 tabular-nums">{fRate(t.realization_per_kg)}</td>
+                          <td className={`py-3.5 px-4 text-right font-mono font-bold tabular-nums ${t.ebitda >= 0 ? 'text-purple-700' : 'text-rose-600'}`}>
+                            {fCurr(t.ebitda)}
+                          </td>
+                          <td className="py-3.5 px-4 text-right">
+                            <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-mono font-bold ${
+                              t.ebitda_pct >= 25
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : t.ebitda_pct >= 0
+                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                : 'bg-rose-50 text-rose-700 border border-rose-200'
+                            }`}>
+                              {fPct(t.ebitda_pct)}
+                            </span>
                           </td>
                         </tr>
                       );
                     })}
                   </tbody>
                   <tfoot>
-                    <tr style={{ background: '#EDE9FE', fontWeight: 800, color: '#5B21B6', borderTop: '2px solid #8B5CF6' }}>
-                      <td style={{ padding: '12px 14px' }}>GRAND TOTAL</td>
-                      <td style={{ padding: '12px 12px', textAlign: 'center' }}>{grand.active_skus}</td>
-                      <td style={{ padding: '12px 12px', textAlign: 'right' }}>{fNum(grand.production)}</td>
-                      <td style={{ padding: '12px 12px', textAlign: 'right' }}>{fNum(grand.theo_wt)}</td>
-                      <td style={{ padding: '12px 12px', textAlign: 'right' }}>{fNum(grand.est_packing_wt)}</td>
-                      <td style={{ padding: '12px 12px', textAlign: 'right' }}>{fNum(grand.sales_pcs)}</td>
-                      <td style={{ padding: '12px 12px', textAlign: 'right', color: '#047857' }}>{fCurr(grand.sales_amount)}</td>
-                      <td style={{ padding: '12px 12px', textAlign: 'right' }}>{fRate(grand.avg_rate)}</td>
-                      <td style={{ padding: '12px 12px', textAlign: 'right' }}>{fRate(grand.realization_per_kg)}</td>
-                      <td style={{ padding: '12px 12px', textAlign: 'right', color: '#6D28D9' }}>{fCurr(grand.ebitda)}</td>
-                      <td style={{ padding: '12px 14px', textAlign: 'right' }}>{fPct(grand.ebitda_pct)}</td>
+                    <tr className="bg-slate-50/90 border-t-2 border-slate-300 font-bold text-slate-900">
+                      <td className="py-3.5 px-4 uppercase tracking-wide">Grand Total</td>
+                      <td className="py-3.5 px-3 text-center font-mono tabular-nums">{grand.active_skus}</td>
+                      <td className="py-3.5 px-3 text-right font-mono tabular-nums">{fNum(grand.production)}</td>
+                      <td className="py-3.5 px-3 text-right font-mono tabular-nums">{fNum(grand.theo_wt)}</td>
+                      <td className="py-3.5 px-3 text-right font-mono tabular-nums">{fNum(grand.est_actual_wt)}</td>
+                      <td className="py-3.5 px-3 text-right font-mono tabular-nums">{fNum(grand.sales_pcs)}</td>
+                      <td className="py-3.5 px-4 text-right font-mono text-emerald-700 tabular-nums">{fCurr(grand.sales_amount)}</td>
+                      <td className="py-3.5 px-3 text-right font-mono tabular-nums">{fRate(grand.avg_rate)}</td>
+                      <td className="py-3.5 px-3 text-right font-mono tabular-nums">{fRate(grand.realization_per_kg)}</td>
+                      <td className="py-3.5 px-4 text-right font-mono text-purple-800 tabular-nums">{fCurr(grand.ebitda)}</td>
+                      <td className="py-3.5 px-4 text-right font-mono tabular-nums">{fPct(grand.ebitda_pct)}</td>
                     </tr>
                   </tfoot>
                 </table>
               </div>
-            </div>
+            </section>
 
-            {/* ── SEGMENT TABS & SKU DETAIL TABLES ── */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {/* Segment Filter Toolbar & Search */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <button
                   onClick={() => setActiveTab('all')}
-                  style={{
-                    padding: '8px 16px',
-                    borderRadius: '8px',
-                    fontSize: '0.85rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    border: '1px solid',
-                    borderColor: activeTab === 'all' ? '#7C3AED' : '#CBD5E1',
-                    background: activeTab === 'all' ? '#7C3AED' : '#FFFFFF',
-                    color: activeTab === 'all' ? '#FFFFFF' : '#475569',
-                    boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    activeTab === 'all'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                  }`}
                 >
-                  All 4 Tables ({grand.active_skus} Active)
+                  All Segments ({grand.active_skus} Active)
                 </button>
 
                 {catKeys.map((k) => {
                   const cat = categories[k] || {};
                   const isSel = activeTab === k;
-                  const cInfo = catColors[k];
                   return (
                     <button
                       key={k}
                       onClick={() => setActiveTab(k)}
-                      style={{
-                        padding: '8px 14px',
-                        borderRadius: '8px',
-                        fontSize: '0.85rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        border: '1px solid',
-                        borderColor: isSel ? cInfo.border : '#E2E8F0',
-                        background: isSel ? cInfo.bg : '#FFFFFF',
-                        color: isSel ? cInfo.text : '#475569',
-                        boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        isSel
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                      }`}
                     >
                       {cat.title} ({cat.totals?.active_skus || 0})
                     </button>
@@ -290,139 +308,149 @@ export default function CycleTubeBreakdownDashboard() {
                 })}
               </div>
 
-              <input
-                type="text"
-                placeholder="Search Tube Size / Brand / Type..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: '8px',
-                  border: '1px solid #CBD5E1',
-                  fontSize: '0.85rem',
-                  width: '240px',
-                  outline: 'none',
-                  backgroundColor: '#FFFFFF',
-                  boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
-                }}
-              />
+              <div className="relative">
+                <input
+                  type="text"
+                  placeholder="Filter tube size or brand..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-3 pr-8 py-1.5 rounded-lg border border-slate-200 bg-white text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 shadow-xs outline-none focus:border-blue-500 w-64"
+                />
+                {search && (
+                  <button
+                    onClick={() => setSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold"
+                  >
+                    &times;
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* RENDER MLD, JT, FT, CROWN TABLES */}
+            {/* SKU Level Detail Tables */}
             {catKeys
               .filter((k) => activeTab === 'all' || activeTab === k)
               .map((catKey) => {
                 const cat = categories[catKey];
                 if (!cat) return null;
-                const cInfo = catColors[catKey] || {};
                 const t = cat.totals || {};
 
                 const filteredItems = (cat.items || []).filter((it) => {
                   if (!search) return true;
                   const s = search.toLowerCase();
                   return (
-                    (it.sku && it.sku.toLowerCase().includes(s)) ||
+                    (it.code && it.code.toLowerCase().includes(s)) ||
+                    (it.name && it.name.toLowerCase().includes(s)) ||
                     (it.size && it.size.toLowerCase().includes(s)) ||
-                    (it.brand && it.brand.toLowerCase().includes(s)) ||
-                    (it.type && it.type.toLowerCase().includes(s))
+                    (it.brand && it.brand.toLowerCase().includes(s))
                   );
                 });
 
                 return (
-                  <div key={catKey} style={{ background: '#FFFFFF', borderRadius: '12px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', marginBottom: '24px', overflow: 'hidden' }}>
-                    <div style={{ padding: '14px 20px', background: cInfo.bg, borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <span style={{ width: 10, height: 10, borderRadius: '50%', backgroundColor: cInfo.border }} />
-                        <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 800, color: cInfo.text }}>
-                          {cat.title}
+                  <section key={catKey} className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
+                    <div className="px-5 py-3.5 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <span className={`w-2 h-2 rounded-full ${
+                          catKey === 'MLD' ? 'bg-blue-600' : catKey === 'JT' ? 'bg-emerald-600' : catKey === 'FT' ? 'bg-amber-600' : 'bg-purple-600'
+                        }`}></span>
+                        <h3 className="text-sm font-semibold text-slate-900 tracking-tight">
+                          {cat.title} SKU Register
                         </h3>
-                        <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '2px 8px', borderRadius: '12px', backgroundColor: '#FFFFFF', color: cInfo.text, border: `1px solid ${cInfo.border}` }}>
+                        <span className="text-xs font-mono font-medium text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
                           {t.active_skus} Active / {t.sku_count} Total SKUs
                         </span>
                       </div>
 
-                      <div style={{ display: 'flex', gap: '16px', fontSize: '0.8rem', fontWeight: 700, color: cInfo.text }}>
-                        <span>Prod: {fNum(t.prod_total)} pcs</span>
-                        <span>Sales: {fNum(t.sales_pcs)} pcs</span>
-                        <span>Revenue: {fCurr(t.sales_amount)}</span>
-                        <span>EBITDA: {fCurr(t.ebitda)} ({fPct(t.ebitda_pct)})</span>
+                      <div className="flex items-center gap-4 text-xs font-mono text-slate-600 flex-wrap">
+                        <span>Prod: <strong className="text-slate-900">{fNum(t.prod_total)}</strong> pcs</span>
+                        <span>Sales: <strong className="text-slate-900">{fNum(t.sales_pcs)}</strong> pcs</span>
+                        <span>Rev: <strong className="text-emerald-600">{fCurr(t.sales_amount)}</strong></span>
+                        <span>EBITDA: <strong className="text-purple-700">{fCurr(t.ebitda)} ({fPct(t.ebitda_pct)})</strong></span>
                       </div>
                     </div>
 
-                    <div style={{ overflowX: 'auto' }}>
-                      <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.8rem' }}>
-                        <thead>
-                          <tr style={{ background: '#F1F5F9', color: '#475569', fontWeight: 700, fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                            <th style={{ padding: '8px 12px' }}>#</th>
-                            <th style={{ padding: '8px 12px' }}>SKU</th>
-                            <th style={{ padding: '8px 12px' }}>Tube Size</th>
-                            <th style={{ padding: '8px 12px' }}>Type</th>
-                            <th style={{ padding: '8px 12px' }}>Brand</th>
-                            <th style={{ padding: '8px 10px', textAlign: 'right' }}>Std Wt (kg)</th>
-                            <th style={{ padding: '8px 10px', textAlign: 'right' }}>Prod Total</th>
-                            <th style={{ padding: '8px 10px', textAlign: 'right' }}>1st Grade</th>
-                            <th style={{ padding: '8px 10px', textAlign: 'right' }}>2nd Grade</th>
-                            <th style={{ padding: '8px 10px', textAlign: 'right' }}>Theo Wt</th>
-                            <th style={{ padding: '8px 10px', textAlign: 'right' }}>Sales Pcs</th>
-                            <th style={{ padding: '8px 12px', textAlign: 'right' }}>Sales Rev (₹)</th>
-                            <th style={{ padding: '8px 10px', textAlign: 'right' }}>Avg Rate</th>
-                            <th style={{ padding: '8px 10px', textAlign: 'right' }}>Realiz/kg</th>
-                            <th style={{ padding: '8px 12px', textAlign: 'right' }}>EBITDA (₹)</th>
-                            <th style={{ padding: '8px 12px', textAlign: 'right' }}>Margin %</th>
+                    <div className="overflow-x-auto max-h-[600px] no-scrollbar">
+                      <table className="w-full text-left text-xs">
+                        <thead className="sticky top-0 bg-slate-100 z-10 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider">
+                          <tr>
+                            <th className="py-2.5 px-3">#</th>
+                            <th className="py-2.5 px-3">Code</th>
+                            <th className="py-2.5 px-3">Tube Item Description</th>
+                            <th className="py-2.5 px-3">Size</th>
+                            <th className="py-2.5 px-3">Type</th>
+                            <th className="py-2.5 px-3 text-right">Std Wt (kg)</th>
+                            <th className="py-2.5 px-3 text-right">Prod Total</th>
+                            <th className="py-2.5 px-3 text-right">Theo Wt</th>
+                            <th className="py-2.5 px-3 text-right">Sales Pcs</th>
+                            <th className="py-2.5 px-3 text-right">Sales Rev (₹)</th>
+                            <th className="py-2.5 px-3 text-right">Avg Rate</th>
+                            <th className="py-2.5 px-3 text-right">Realiz/kg</th>
+                            <th className="py-2.5 px-3 text-right">EBITDA (₹)</th>
+                            <th className="py-2.5 px-3 text-right">Margin %</th>
                           </tr>
                         </thead>
-                        <tbody>
+                        <tbody className="divide-y divide-slate-100">
                           {filteredItems.map((it, iIdx) => {
                             const isZero = (it.prod_total === 0 && it.sales_pcs === 0);
                             return (
                               <tr
                                 key={it.id}
-                                style={{
-                                  borderBottom: '1px solid #F1F5F9',
-                                  backgroundColor: isZero ? '#FAFAFA' : (it.prod_total > 0 ? '#FAF5FF' : (iIdx % 2 === 0 ? '#FFFFFF' : '#F8FAFC')),
-                                  color: isZero ? '#94A3B8' : '#0F172A',
-                                }}
+                                className={`transition-colors ${
+                                  isZero
+                                    ? 'bg-slate-50/40 text-slate-400'
+                                    : it.prod_total > 0
+                                    ? 'bg-white hover:bg-slate-50 text-slate-800'
+                                    : 'bg-slate-50/20 hover:bg-slate-50 text-slate-700'
+                                }`}
                               >
-                                <td style={{ padding: '8px 12px' }}>{iIdx + 1}</td>
-                                <td style={{ padding: '8px 12px', fontWeight: 600 }}>{it.sku || '-'}</td>
-                                <td style={{ padding: '8px 12px', fontWeight: 700 }}>{it.size}</td>
-                                <td style={{ padding: '8px 12px', fontWeight: 600 }}>{it.type}</td>
-                                <td style={{ padding: '8px 12px' }}>{it.brand || '-'}</td>
-                                <td style={{ padding: '8px 10px', textAlign: 'right' }}>{it.unit_wt.toFixed(3)}</td>
-                                <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: it.prod_total > 0 ? 800 : 400 }}>{fNum(it.prod_total)}</td>
-                                <td style={{ padding: '8px 10px', textAlign: 'right' }}>{fNum(it.prod_first_grade)}</td>
-                                <td style={{ padding: '8px 10px', textAlign: 'right' }}>{fNum(it.prod_second_grade)}</td>
-                                <td style={{ padding: '8px 10px', textAlign: 'right' }}>{fNum(it.theo_wt)}</td>
-                                <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: it.sales_pcs > 0 ? 800 : 400 }}>{fNum(it.sales_pcs)}</td>
-                                <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 700, color: it.sales_amount > 0 ? '#059669' : 'inherit' }}>{fCurr(it.sales_amount)}</td>
-                                <td style={{ padding: '8px 10px', textAlign: 'right' }}>{fRate(it.avg_rate)}</td>
-                                <td style={{ padding: '8px 10px', textAlign: 'right' }}>{fRate(it.realization_per_kg)}</td>
-                                <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 700, color: it.ebitda >= 0 ? '#7C3AED' : '#DC2626' }}>{fCurr(it.ebitda)}</td>
-                                <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 700, color: it.ebitda_pct >= 25 ? '#059669' : (it.ebitda_pct >= 0 ? '#D97706' : '#DC2626') }}>
-                                  {it.sales_amount > 0 ? fPct(it.ebitda_pct) : '-'}
+                                <td className="py-2.5 px-3 font-mono text-slate-400">{iIdx + 1}</td>
+                                <td className="py-2.5 px-3 font-mono font-medium">{it.code || '—'}</td>
+                                <td className="py-2.5 px-3 font-semibold text-slate-900">{it.name}</td>
+                                <td className="py-2.5 px-3 text-slate-600">{it.size}</td>
+                                <td className="py-2.5 px-3 font-medium text-slate-600">{it.type}</td>
+                                <td className="py-2.5 px-3 text-right font-mono tabular-nums">{Number(it.unit_wt || 0).toFixed(2)}</td>
+                                <td className={`py-2.5 px-3 text-right font-mono tabular-nums ${it.prod_total > 0 ? 'font-bold text-slate-900' : ''}`}>
+                                  {fNum(it.prod_total)}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-600">{fNum(it.theo_wt)}</td>
+                                <td className={`py-2.5 px-3 text-right font-mono tabular-nums ${it.sales_pcs > 0 ? 'font-bold text-slate-900' : ''}`}>
+                                  {fNum(it.sales_pcs)}
+                                </td>
+                                <td className={`py-2.5 px-3 text-right font-mono tabular-nums ${it.sales_amount > 0 ? 'font-bold text-emerald-600' : ''}`}>
+                                  {fCurr(it.sales_amount)}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">{fRate(it.avg_rate)}</td>
+                                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">{fRate(it.realization_per_kg)}</td>
+                                <td className={`py-2.5 px-3 text-right font-mono font-bold tabular-nums ${it.ebitda >= 0 ? 'text-purple-700' : 'text-rose-600'}`}>
+                                  {fCurr(it.ebitda)}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums">
+                                  {it.sales_amount > 0 ? (
+                                    <span className={it.ebitda_pct >= 25 ? 'text-emerald-600' : it.ebitda_pct >= 0 ? 'text-amber-600' : 'text-rose-600'}>
+                                      {fPct(it.ebitda_pct)}
+                                    </span>
+                                  ) : '—'}
                                 </td>
                               </tr>
                             );
                           })}
                         </tbody>
-                        <tfoot>
-                          <tr style={{ background: '#F8FAFC', fontWeight: 800, color: '#0F172A', borderTop: '2px solid #CBD5E1' }}>
-                            <td colSpan={6} style={{ padding: '10px 12px' }}>Total {cat.title}</td>
-                            <td style={{ padding: '10px 10px', textAlign: 'right', color: '#7C3AED' }}>{fNum(t.prod_total)}</td>
-                            <td style={{ padding: '10px 10px', textAlign: 'right' }}>{fNum(t.first_grade)}</td>
-                            <td style={{ padding: '10px 10px', textAlign: 'right' }}>{fNum(t.second_grade)}</td>
-                            <td style={{ padding: '10px 10px', textAlign: 'right' }}>{fNum(t.theo_wt)}</td>
-                            <td style={{ padding: '10px 10px', textAlign: 'right', color: '#0F172A' }}>{fNum(t.sales_pcs)}</td>
-                            <td style={{ padding: '10px 12px', textAlign: 'right', color: '#059669' }}>{fCurr(t.sales_amount)}</td>
-                            <td style={{ padding: '10px 10px', textAlign: 'right' }}>{fRate(t.avg_rate)}</td>
-                            <td style={{ padding: '10px 10px', textAlign: 'right' }}>{fRate(t.realization_per_kg)}</td>
-                            <td style={{ padding: '10px 12px', textAlign: 'right', color: t.ebitda >= 0 ? '#7C3AED' : '#DC2626' }}>{fCurr(t.ebitda)}</td>
-                            <td style={{ padding: '10px 12px', textAlign: 'right', color: t.ebitda_pct >= 25 ? '#059669' : '#D97706' }}>{fPct(t.ebitda_pct)}</td>
+                        <tfoot className="sticky bottom-0 bg-slate-100 z-10 border-t-2 border-slate-300 font-bold text-slate-900">
+                          <tr>
+                            <td colSpan={6} className="py-2.5 px-3 uppercase tracking-wide">Total {cat.title}</td>
+                            <td className="py-2.5 px-3 text-right font-mono tabular-nums text-blue-700">{fNum(t.prod_total)}</td>
+                            <td className="py-2.5 px-3 text-right font-mono tabular-nums">{fNum(t.theo_wt)}</td>
+                            <td className="py-2.5 px-3 text-right font-mono tabular-nums">{fNum(t.sales_pcs)}</td>
+                            <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-700">{fCurr(t.sales_amount)}</td>
+                            <td className="py-2.5 px-3 text-right font-mono tabular-nums">{fRate(t.avg_rate)}</td>
+                            <td className="py-2.5 px-3 text-right font-mono tabular-nums">{fRate(t.realization_per_kg)}</td>
+                            <td className={`py-2.5 px-3 text-right font-mono tabular-nums ${t.ebitda >= 0 ? 'text-purple-800' : 'text-rose-700'}`}>{fCurr(t.ebitda)}</td>
+                            <td className={`py-2.5 px-3 text-right font-mono tabular-nums ${t.ebitda_pct >= 25 ? 'text-emerald-700' : 'text-amber-700'}`}>{fPct(t.ebitda_pct)}</td>
                           </tr>
                         </tfoot>
                       </table>
                     </div>
-                  </div>
+                  </section>
                 );
               })}
           </>
