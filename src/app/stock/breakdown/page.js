@@ -132,7 +132,7 @@ export default function AutoTyreBreakdownDashboard() {
                   {fNum(grand.production)} <span className="text-xs font-normal text-slate-500">pcs</span>
                 </div>
                 <div className="text-xs text-emerald-600 font-medium mt-1">
-                  {fNum(grand.first_grade)} (1st) &bull; {fNum(grand.second_grade)} (2nd)
+                  {fNum(grand.first_grade)} (A) &bull; {fNum(grand.second_grade)} (B)
                 </div>
               </div>
 
@@ -375,9 +375,9 @@ export default function AutoTyreBreakdownDashboard() {
                             <th className="py-2.5 px-3">Type</th>
                             <th className="py-2.5 px-3 text-right">Std Wt (kg)</th>
                             <th className="py-2.5 px-3 text-right">Prod Total</th>
-                            <th className="py-2.5 px-3 text-right">1st Grade</th>
-                            <th className="py-2.5 px-3 text-right">2nd Grade</th>
-                            <th className="py-2.5 px-3 text-right">3rd Grade</th>
+                            <th className="py-2.5 px-3 text-right">A (1st)</th>
+                            <th className="py-2.5 px-3 text-right">B (2nd)</th>
+                            <th className="py-2.5 px-3 text-right">C (3rd)</th>
                             <th className="py-2.5 px-3 text-right">Theo Wt</th>
                             <th className="py-2.5 px-3 text-right">Sales Pcs</th>
                             <th className="py-2.5 px-3 text-right">Sales Rev (₹)</th>

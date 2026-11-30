@@ -269,7 +269,8 @@ export default function Entries() {
                   <th>Tyre</th>
                   <th>Type</th>
                   <th>Bucket</th>
-                  <th>Qty</th>
+                  <th>Qty / Packing</th>
+                  <th>Curing / A-B-C / Loose</th>
                   <th>Bill No</th>
                   <th>Party / Remark</th>
                   <th>User</th>
@@ -283,6 +284,11 @@ export default function Entries() {
                     <td>{getTypeBadge(item.entry_type)}</td>
                     <td><span style={{color:'#64748b', fontSize:'0.8rem', textTransform:'capitalize'}}>{item.bucket_display || item.bucket || '-'}</span></td>
                     <td style={{ fontWeight: 'bold', color: '#0f172a' }}>{item.quantity}</td>
+                    <td style={{ fontSize: '0.8rem', color: '#475569', whiteSpace: 'nowrap' }}>
+                      {item.entry_type === 'production'
+                        ? `C:${item.all_curing || 0} | A:${item.production_tyre || 0} B:${item.second_grade || 0} C:${item.third_grade || 0} | L:${item.lose_tyre || 0}`
+                        : '-'}
+                    </td>
                     <td>{item.bill_number || '-'}</td>
                     <td>{item.remark || '-'}</td>
                     <td style={{ fontSize: '0.8rem', color: '#64748b' }}>{item.user_display || '-'}</td>
@@ -290,7 +296,7 @@ export default function Entries() {
                 ))}
                 {!entries.length && (
                   <tr>
-                    <td colSpan="8" className="empty-state">
+                    <td colSpan="9" className="empty-state">
                       No entries found for the selected filters.
                     </td>
                   </tr>

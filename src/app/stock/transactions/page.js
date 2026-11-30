@@ -408,9 +408,7 @@ export default function StockTransactions() {
                   cursor: 'pointer',
                 }}
               >
-                <option value="stock">1st Grade / Stock</option>
-                <option value="repair_tyre_stock">Repair Tyre Stock</option>
-                <option value="rfm_ok_tyre">RFM OK Tyre</option>
+                <option value="stock">A (1st Grade) / Stock</option>
                 <option value="old_tyres_2025">2025 Old Tyres</option>
                 <option value="on_hold_export">On hold for Export</option>
                 <option value="all">All Grades (Combined)</option>

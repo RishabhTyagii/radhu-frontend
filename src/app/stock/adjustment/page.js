@@ -181,8 +181,6 @@ export default function Adjustment() {
                 <label className="form-label">Bucket</label>
                 <select className="form-select" name="bucket" value={form.bucket} onChange={handleChange}>
                   <option value="stock">STOCK</option>
-                  <option value="repair_tyre_stock">Repair Tyre Stock</option>
-                  <option value="rfm_ok_tyre">RFM OK Tyre</option>
                   <option value="old_tyres_2025">2025 Old Tyres</option>
                   <option value="on_hold_export">On hold for Export / OR</option>
                 </select>
