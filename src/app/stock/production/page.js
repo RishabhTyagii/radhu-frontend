@@ -4,79 +4,70 @@ import { useState, useEffect, useMemo } from 'react';
 import Navbar from '@/components/Navbar';
 import { apiGet, apiPost, apiUpload } from '@/lib/api';
 
+const EMPTY_ENTRY = {
+  all_curing: '',
+  production_tyre: '0',
+  second_grade: '0',
+  third_grade: '0',
+  total_packing: '0',
+  lose_tyre: '0',
+  actual_weight: '',
+  remark: '',
+};
+
+const SHEET_NUMERIC_FIELDS = [
+  { key: 'all_curing', label: 'Total Curing *', placeholder: '0', emphasis: 'primary' },
+  { key: 'production_tyre', label: 'A (1st)', placeholder: '0' },
+  { key: 'second_grade', label: 'B (2nd)', placeholder: '0', tone: 'text-amber-700 font-semibold' },
+  { key: 'third_grade', label: 'C (3rd)', placeholder: '0', tone: 'text-red-600 font-semibold' },
+  { key: 'total_packing', label: 'Total Packing *', placeholder: '0', emphasis: 'packing' },
+  { key: 'lose_tyre', label: 'Loose', placeholder: '0', tone: 'text-red-600 font-semibold' },
+];
+
+const SINGLE_NUMERIC_FIELDS = [
+  { name: 'production_tyre', label: 'A Grade (1st)', tone: 'text-slate-900' },
+  { name: 'second_grade', label: 'B Grade (2nd)', tone: 'text-amber-700' },
+  { name: 'third_grade', label: 'C Grade (3rd)', tone: 'text-red-600' },
+  { name: 'total_packing', label: 'Total Packing *', tone: 'text-emerald-700', required: true, highlight: true },
+  { name: 'lose_tyre', label: 'Loose', tone: 'text-red-600' },
+];
+
+const fNum = (n) => Number(n || 0).toLocaleString('en-IN');
+
 export default function AutoTyreProduction() {
+  const today = new Date().toISOString().split('T')[0];
+
   const [tyres, setTyres] = useState([]);
   const [recent, setRecent] = useState([]);
   const [msg, setMsg] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [darkMode, setDarkMode] = useState(false);
-  const [windowWidth, setWindowWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1024);
+  const [activeViewMode, setActiveViewMode] = useState('single'); // 'single' | 'sheet' | 'excel'
 
-  // Active View Mode: 'single' | 'sheet' | 'excel'
-  const [activeViewMode, setActiveViewMode] = useState('single');
-
-  // Single Entry Form state
-  const today = new Date().toISOString().split('T')[0];
-  const [form, setForm] = useState({
-    tyre_item: '',
-    date: today,
-    all_curing: '',
-    production_tyre: '0',
-    repair: '0',
-    second_grade: '0',
-    third_grade: '0',
-    lose_tyre: '0',
-    actual_weight: '',
-    remark: '',
-  });
-
-  // Searchable Tyre Combobox State (Single Entry)
+  // Single Entry State
+  const [form, setForm] = useState({ tyre_item: '', date: today, ...EMPTY_ENTRY });
   const [tyreSearchQuery, setTyreSearchQuery] = useState('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
-  // Sheet Entry State (Bulk Production Sheet)
+  // Sheet Entry State
   const [sheetDate, setSheetDate] = useState(today);
   const [sheetSearchQuery, setSheetSearchQuery] = useState('');
   const [sheetEntries, setSheetEntries] = useState({});
   const [savingSheet, setSavingSheet] = useState(false);
 
-  // Excel Upload states
+  // Excel Import State
   const [excelFile, setExcelFile] = useState(null);
   const [clearExisting, setClearExisting] = useState(true);
   const [importDate, setImportDate] = useState('');
   const [uploading, setUploading] = useState(false);
   const [importResult, setImportResult] = useState(null);
 
-  useEffect(() => {
-    const handleResize = () => setWindowWidth(window.innerWidth);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
-  useEffect(() => {
-    fetchTyres();
-    fetchRecent();
-  }, []);
-
-  // Initialize sheet entries when tyres load
-  useEffect(() => {
-    if (tyres.length > 0) {
-      const initialSheet = {};
-      tyres.forEach((t) => {
-        initialSheet[t.id] = {
-          all_curing: '',
-          production_tyre: '0',
-          repair: '0',
-          second_grade: '0',
-          third_grade: '0',
-          lose_tyre: '0',
-          actual_weight: '',
-          remark: '',
-        };
-      });
-      setSheetEntries(initialSheet);
-    }
-  }, [tyres]);
+  const buildBlankSheet = (list) => {
+    const map = {};
+    list.forEach((t) => {
+      map[t.id] = { ...EMPTY_ENTRY };
+    });
+    return map;
+  };
 
   async function fetchTyres() {
     const data = await apiGet('/stock/tyres/');
@@ -93,32 +84,73 @@ export default function AutoTyreProduction() {
     if (data) setRecent(data);
   }
 
-  const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
-  };
+  useEffect(() => {
+    fetchTyres();
+    fetchRecent();
+  }, []);
 
-  // Filtered Tyres for Single Entry Searchable Combobox
+  useEffect(() => {
+    if (tyres.length > 0 && Object.keys(sheetEntries).length === 0) {
+      setSheetEntries(buildBlankSheet(tyres));
+    }
+  }, [tyres]);
+
   const filteredTyresForDropdown = useMemo(() => {
-    if (!tyreSearchQuery.trim()) return tyres;
-    const q = tyreSearchQuery.toLowerCase();
-    return tyres.filter((t) => {
-      const name = `${t.tyre || ''} ${t.pattern || ''} ${t.type || ''}`.toLowerCase();
-      return name.includes(q);
-    });
+    const q = tyreSearchQuery.trim().toLowerCase();
+    if (!q) return tyres;
+    return tyres.filter((t) =>
+      `${t.tyre || ''} ${t.pattern || ''} ${t.type || ''}`.toLowerCase().includes(q)
+    );
   }, [tyres, tyreSearchQuery]);
 
-  const selectedTyreObject = useMemo(() => {
-    return tyres.find((t) => String(t.id) === String(form.tyre_item));
-  }, [tyres, form.tyre_item]);
+  const selectedTyreObject = useMemo(
+    () => tyres.find((t) => String(t.id) === String(form.tyre_item)),
+    [tyres, form.tyre_item]
+  );
 
-  const calculatePacking = () => {
-    const all = parseInt(form.all_curing || 0);
-    const rep = parseInt(form.repair || 0);
-    const prod = parseInt(form.production_tyre || 0);
-    const sec = parseInt(form.second_grade || 0);
-    const third = parseInt(form.third_grade || 0);
-    const lose = parseInt(form.lose_tyre || 0);
-    return (all + prod) - (sec + third + lose + rep);
+  const filteredTyresForSheet = useMemo(() => {
+    const q = sheetSearchQuery.trim().toLowerCase();
+    if (!q) return tyres;
+    return tyres.filter((t) =>
+      `${t.tyre || ''} ${t.pattern || ''} ${t.type || ''}`.toLowerCase().includes(q)
+    );
+  }, [tyres, sheetSearchQuery]);
+
+  const sheetStats = useMemo(() => {
+    const stats = {
+      totalCuring: 0,
+      totalA: 0,
+      totalB: 0,
+      totalC: 0,
+      totalLoose: 0,
+      totalPacking: 0,
+      filledCount: 0,
+    };
+
+    Object.values(sheetEntries).forEach((row) => {
+      const curing = parseInt(row.all_curing || 0, 10);
+      const packing = parseInt(row.total_packing || 0, 10);
+      if (curing > 0 || packing > 0) {
+        stats.filledCount += 1;
+        stats.totalCuring += curing;
+        stats.totalA += parseInt(row.production_tyre || 0, 10);
+        stats.totalB += parseInt(row.second_grade || 0, 10);
+        stats.totalC += parseInt(row.third_grade || 0, 10);
+        stats.totalLoose += parseInt(row.lose_tyre || 0, 10);
+        stats.totalPacking += packing;
+      }
+    });
+
+    return stats;
+  }, [sheetEntries]);
+
+  const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const handleSheetFieldChange = (tyreId, field, value) => {
+    setSheetEntries((prev) => ({
+      ...prev,
+      [tyreId]: { ...(prev[tyreId] || EMPTY_ENTRY), [field]: value },
+    }));
   };
 
   const handleSubmit = async (e) => {
@@ -132,101 +164,34 @@ export default function AutoTyreProduction() {
     const res = await apiPost('/stock/production/', form);
     setLoading(false);
 
-    if (res && res.ok) {
-      setMsg({ type: 'success', text: '✅ Auto Tyre production entry added successfully' });
-      setForm({ ...form, all_curing: '', actual_weight: '', remark: '' });
+    if (res?.ok) {
+      setMsg({ type: 'success', text: 'Auto Tyre production entry saved.' });
+      setForm((prev) => ({ ...prev, ...EMPTY_ENTRY, date: prev.date }));
       fetchTyres();
       fetchRecent();
     } else {
-      const errText = typeof res?.data === 'object' ? JSON.stringify(res.data) : (res?.data?.error || 'Failed to add entry');
-      setMsg({ type: 'error', text: `❌ ${errText}` });
+      const errText =
+        res?.data?.error ||
+        (typeof res?.data === 'object' ? JSON.stringify(res.data) : 'Failed to save entry.');
+      setMsg({ type: 'error', text: errText });
     }
   };
 
-  // Sheet Entry Helpers
-  const handleSheetFieldChange = (tyreId, field, value) => {
-    setSheetEntries((prev) => ({
-      ...prev,
-      [tyreId]: {
-        ...(prev[tyreId] || {}),
-        [field]: value,
-      },
-    }));
-  };
-
-  const calculateRowPacking = (row) => {
-    if (!row) return 0;
-    const all = parseInt(row.all_curing || 0);
-    const rep = parseInt(row.repair || 0);
-    const prod = parseInt(row.production_tyre || 0);
-    const sec = parseInt(row.second_grade || 0);
-    const third = parseInt(row.third_grade || 0);
-    const lose = parseInt(row.lose_tyre || 0);
-    return (all + prod) - (sec + third + lose + rep);
-  };
-
-  // Filtered Tyres for Sheet View Table
-  const filteredTyresForSheet = useMemo(() => {
-    if (!sheetSearchQuery.trim()) return tyres;
-    const q = sheetSearchQuery.toLowerCase();
-    return tyres.filter((t) => {
-      const name = `${t.tyre || ''} ${t.pattern || ''} ${t.type || ''}`.toLowerCase();
-      return name.includes(q);
-    });
-  }, [tyres, sheetSearchQuery]);
-
-  // Dynamic Sheet KPI Totals
-  const sheetStats = useMemo(() => {
-    let totalCuring = 0;
-    let totalProd = 0;
-    let totalRepair = 0;
-    let totalSecond = 0;
-    let totalThird = 0;
-    let totalLose = 0;
-    let totalPacking = 0;
-    let filledCount = 0;
-
-    Object.entries(sheetEntries).forEach(([tyreId, row]) => {
-      const curing = parseInt(row.all_curing || 0);
-      if (curing > 0) {
-        filledCount++;
-        totalCuring += curing;
-        totalProd += parseInt(row.production_tyre || 0);
-        totalRepair += parseInt(row.repair || 0);
-        totalSecond += parseInt(row.second_grade || 0);
-        totalThird += parseInt(row.third_grade || 0);
-        totalLose += parseInt(row.lose_tyre || 0);
-        totalPacking += calculateRowPacking(row);
-      }
-    });
-
-    return {
-      totalCuring,
-      totalProd,
-      totalRepair,
-      totalSecond,
-      totalThird,
-      totalLose,
-      totalPacking,
-      filledCount,
-    };
-  }, [sheetEntries]);
-
-  // Bulk Save Sheet
   const handleSaveSheet = async () => {
     const entriesToSave = [];
     Object.entries(sheetEntries).forEach(([tyreId, row]) => {
-      const curing = parseInt(row.all_curing || 0);
-      if (curing > 0) {
+      const curing = parseInt(row.all_curing || 0, 10);
+      const packing = parseInt(row.total_packing || 0, 10);
+      if (curing > 0 || packing > 0) {
         entriesToSave.push({
           tyre_item: Number(tyreId),
           date: sheetDate,
           all_curing: curing,
-          production_tyre: parseInt(row.production_tyre || 0),
-          repair: parseInt(row.repair || 0),
-          second_grade: parseInt(row.second_grade || 0),
-          third_grade: parseInt(row.third_grade || 0),
-          lose_tyre: parseInt(row.lose_tyre || 0),
+          production_tyre: parseInt(row.production_tyre || 0, 10),
+          second_grade: parseInt(row.second_grade || 0, 10),
+          third_grade: parseInt(row.third_grade || 0, 10),
+          total_packing: packing,
+          lose_tyre: parseInt(row.lose_tyre || 0, 10),
           actual_weight: row.actual_weight || null,
           remark: row.remark || '',
         });
@@ -234,46 +199,32 @@ export default function AutoTyreProduction() {
     });
 
     if (entriesToSave.length === 0) {
-      alert('⚠️ Kisi bhi tyre me All Curing (> 0) nahi bhari hai! Pehle sheet me curing quantity daalein.');
+      setMsg({ type: 'error', text: 'Enter Total Curing or Total Packing (> 0) for at least one tyre.' });
       return;
     }
 
     setSavingSheet(true);
     setMsg(null);
-
     const res = await apiPost('/stock/production/bulk-sheet/', {
       date: sheetDate,
       entries: entriesToSave,
     });
-
     setSavingSheet(false);
 
-    if (res && res.ok) {
+    if (res?.ok) {
       setMsg({
         type: 'success',
-        text: `✅ ${res.data.message} (Total Curing: ${res.data.total_curing} pcs | 1st Grade Packing: +${res.data.total_packing} pcs)`,
+        text: `${res.data.message} — Total Curing: ${fNum(res.data.total_curing)} pcs, Total Packing: +${fNum(res.data.total_packing)} pcs.`,
       });
-      // Reset sheet inputs to 0
-      const resetSheet = {};
-      tyres.forEach((t) => {
-        resetSheet[t.id] = {
-          all_curing: '',
-          production_tyre: '0',
-          repair: '0',
-          second_grade: '0',
-          third_grade: '0',
-          lose_tyre: '0',
-          actual_weight: '',
-          remark: '',
-        };
-      });
-      setSheetEntries(resetSheet);
+      setSheetEntries(buildBlankSheet(tyres));
       fetchTyres();
       fetchRecent();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
-      const errText = res?.data?.error || (res?.data ? JSON.stringify(res.data) : 'Failed to save production sheet');
-      setMsg({ type: 'error', text: `❌ ${errText}` });
+      const errText =
+        res?.data?.error ||
+        (res?.data ? JSON.stringify(res.data) : 'Failed to save production sheet.');
+      setMsg({ type: 'error', text: errText });
     }
   };
 
@@ -297,8 +248,8 @@ export default function AutoTyreProduction() {
       const res = await apiUpload('/stock/import-excel/', body);
       setUploading(false);
 
-      if (res && res.ok) {
-        setMsg({ type: 'success', text: `✅ ${res.data.message}` });
+      if (res?.ok) {
+        setMsg({ type: 'success', text: res.data.message || 'Excel imported successfully.' });
         setImportResult(res.data);
         setExcelFile(null);
         const fileInput = document.getElementById('autoTyreExcelInput');
@@ -306,870 +257,451 @@ export default function AutoTyreProduction() {
         fetchTyres();
         fetchRecent();
       } else {
-        const errText = res?.data?.error || res?.data?.detail || 'Failed to import Excel file.';
-        setMsg({ type: 'error', text: `❌ ${errText}` });
+        setMsg({
+          type: 'error',
+          text: res?.data?.error || res?.data?.detail || 'Failed to import Excel file.',
+        });
       }
-    } catch (err) {
+    } catch {
       setUploading(false);
-      setMsg({ type: 'error', text: '❌ Network error while uploading file.' });
+      setMsg({ type: 'error', text: 'Network error while uploading file.' });
     }
   };
 
-  const isMobile = windowWidth < 768;
-
-  const theme = {
-    bg: darkMode ? '#0a0f1d' : '#f1f5f9',
-    bg2: darkMode ? '#121b2f' : '#ffffff',
-    bg3: darkMode ? '#1e293b' : '#f8fafc',
-    text: darkMode ? '#f8fafc' : '#0f172a',
-    text2: darkMode ? '#94a3b8' : '#64748b',
-    border: darkMode ? '#1e2c4a' : '#e2e8f0',
-    cardBorder: darkMode ? 'rgba(255,255,255,0.1)' : '#cbd5e1',
-    inputBg: darkMode ? '#0b1220' : '#ffffff',
-    inputBorder: darkMode ? '#273552' : '#cbd5e1',
-    shadow: darkMode ? '0 8px 32px rgba(0,0,0,0.5)' : '0 8px 30px rgba(0,0,0,0.06)',
-    activeRowBg: darkMode ? 'rgba(13, 148, 136, 0.15)' : '#f0fdf4',
-  };
-
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: theme.bg, transition: 'all 0.3s ease' }}>
+    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-900">
       {activeViewMode !== 'sheet' && <Navbar />}
 
-      <div style={{
-        maxWidth: activeViewMode === 'sheet' ? '100%' : '1440px',
-        margin: '0',
-        padding: activeViewMode === 'sheet' ? '0' : (isMobile ? '12px' : '24px'),
-      }}>
-        
-        {/* Header with Mode Switcher */}
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: activeViewMode === 'sheet' ? '0' : '24px',
-          flexWrap: 'wrap',
-          gap: '16px',
-          paddingBottom: '16px',
-          paddingTop: activeViewMode === 'sheet' ? '12px' : '0',
-          paddingLeft: activeViewMode === 'sheet' ? '16px' : '0',
-          paddingRight: activeViewMode === 'sheet' ? '16px' : '0',
-          borderBottom: `1px solid ${theme.border}`,
-          backgroundColor: activeViewMode === 'sheet' ? theme.bg2 : 'transparent',
-        }}>
+      <main className={activeViewMode === 'sheet' ? 'flex-1 w-full' : 'flex-1 w-full max-w-screen-2xl mx-auto px-6 py-6'}>
+        {/* ── HEADER & MODE SWITCHER ─────────────────────────────────────────── */}
+        <div
+          className={`flex items-center justify-between gap-4 flex-wrap border-b border-slate-200 ${
+            activeViewMode === 'sheet' ? 'bg-white px-6 py-3.5' : 'pb-5 mb-6'
+          }`}
+        >
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <h1 style={{
-                fontSize: isMobile ? '1.35rem' : '1.85rem',
-                fontWeight: 800,
-                margin: 0,
-                background: 'linear-gradient(135deg, #0d9488, #2563eb)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-              }}>
-                🚗 Auto Tyre Production
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-xl font-bold tracking-tight text-slate-900">
+                Auto Tyre Production
               </h1>
-              <span style={{
-                background: activeViewMode === 'sheet' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(59, 130, 246, 0.15)',
-                color: activeViewMode === 'sheet' ? '#10b981' : '#2563eb',
-                border: `1px solid ${activeViewMode === 'sheet' ? '#10b981' : '#2563eb'}`,
-                borderRadius: '6px',
-                fontSize: '0.75rem',
-                fontWeight: 800,
-                padding: '3px 8px',
-                textTransform: 'uppercase',
-              }}>
-                {activeViewMode === 'sheet' ? '⚡ Sheet Entry Mode' : activeViewMode === 'excel' ? '📁 Excel Import' : '➕ Single Entry'}
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
+                {activeViewMode === 'sheet'
+                  ? 'Sheet Entry'
+                  : activeViewMode === 'excel'
+                  ? 'Excel Import'
+                  : 'Single Entry'}
               </span>
             </div>
-            <p style={{ color: theme.text2, fontSize: '0.85rem', marginTop: '4px', margin: 0 }}>
-              Add single entry with search, bulk entry on full auto tyre sheet, or import from Excel
+            <p className="mt-0.5 text-sm text-slate-500">
+              Manual 6-field production log: Total Curing, A, B, C, Total Packing, and Loose
             </p>
           </div>
 
-          {/* Action Toolbar & Navigation Tabs */}
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-            
-            {/* Entry on Sheet Button (Highlight) */}
-            <button
-              onClick={() => setActiveViewMode(activeViewMode === 'sheet' ? 'single' : 'sheet')}
-              style={{
-                padding: '10px 18px',
-                borderRadius: '10px',
-                backgroundColor: activeViewMode === 'sheet' ? '#10b981' : (darkMode ? '#1e293b' : '#ffffff'),
-                color: activeViewMode === 'sheet' ? '#ffffff' : (darkMode ? '#34d399' : '#059669'),
-                border: `2px solid ${activeViewMode === 'sheet' ? '#10b981' : '#10b981'}`,
-                cursor: 'pointer',
-                fontSize: '0.875rem',
-                fontWeight: 800,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                boxShadow: activeViewMode === 'sheet' ? '0 4px 16px rgba(16, 185, 129, 0.35)' : 'none',
-                transition: 'all 0.2s ease',
-              }}
-            >
-              <span>📝 Entry on Sheet</span>
-              <span style={{
-                background: activeViewMode === 'sheet' ? 'rgba(255,255,255,0.3)' : 'rgba(16, 185, 129, 0.15)',
-                padding: '2px 6px',
-                borderRadius: '6px',
-                fontSize: '0.7rem',
-              }}>All Auto Tyres</span>
-            </button>
-
-            {/* Single Entry Tab */}
-            <button
-              onClick={() => setActiveViewMode('single')}
-              style={{
-                padding: '10px 16px',
-                borderRadius: '10px',
-                backgroundColor: activeViewMode === 'single' ? '#2563eb' : (darkMode ? '#1e293b' : '#ffffff'),
-                color: activeViewMode === 'single' ? '#ffffff' : theme.text2,
-                border: `1px solid ${activeViewMode === 'single' ? '#2563eb' : theme.border}`,
-                cursor: 'pointer',
-                fontSize: '0.85rem',
-                fontWeight: 700,
-              }}
-            >
-              ➕ Single Entry
-            </button>
-
-            {/* Excel Import Tab */}
-            <button
-              onClick={() => setActiveViewMode('excel')}
-              style={{
-                padding: '10px 16px',
-                borderRadius: '10px',
-                backgroundColor: activeViewMode === 'excel' ? '#0d9488' : (darkMode ? '#1e293b' : '#ffffff'),
-                color: activeViewMode === 'excel' ? '#ffffff' : theme.text2,
-                border: `1px solid ${activeViewMode === 'excel' ? '#0d9488' : theme.border}`,
-                cursor: 'pointer',
-                fontSize: '0.85rem',
-                fontWeight: 700,
-              }}
-            >
-              📁 Excel Import
-            </button>
-
-            {/* Dark Mode Toggle */}
-            <button
-              onClick={() => setDarkMode(!darkMode)}
-              style={{
-                padding: '8px 14px',
-                borderRadius: '50px',
-                border: `1px solid ${theme.border}`,
-                backgroundColor: theme.bg2,
-                color: theme.text,
-                cursor: 'pointer',
-                fontSize: '0.85rem',
-                fontWeight: 600,
-              }}
-            >
-              {darkMode ? '🌙' : '☀️'}
-            </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            {[
+              { id: 'single', label: 'Single Entry' },
+              { id: 'sheet', label: 'Sheet Entry' },
+              { id: 'excel', label: 'Excel Import' },
+            ].map((tab) => {
+              const active = activeViewMode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveViewMode(tab.id)}
+                  className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Global Alert Message */}
+        {/* ── ALERT BANNER ───────────────────────────────────────────────────── */}
         {msg && (
-          <div style={{
-            marginBottom: activeViewMode === 'sheet' ? '0' : '20px',
-            padding: '14px 20px',
-            borderRadius: activeViewMode === 'sheet' ? '0' : '12px',
-            backgroundColor: msg.type === 'success' ? (darkMode ? 'rgba(16,185,129,0.15)' : '#f0fdf4') : (darkMode ? 'rgba(239,68,68,0.15)' : '#fef2f2'),
-            color: msg.type === 'success' ? (darkMode ? '#34d399' : '#166534') : (darkMode ? '#f87171' : '#991b1b'),
-            border: `2px solid ${msg.type === 'success' ? '#34d399' : '#f87171'}`,
-            fontWeight: 700,
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}>
+          <div
+            className={`flex items-center justify-between gap-3 px-4 py-3 text-sm font-medium border ${
+              activeViewMode === 'sheet' ? '' : 'rounded-xl mb-6'
+            } ${
+              msg.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-red-50 border-red-200 text-red-700'
+            }`}
+          >
             <span>{msg.text}</span>
-            <button onClick={() => setMsg(null)} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: '1.1rem' }}>×</button>
+            <button
+              type="button"
+              onClick={() => setMsg(null)}
+              className="text-xs font-semibold underline underline-offset-2 cursor-pointer"
+            >
+              Dismiss
+            </button>
           </div>
         )}
 
-        {/* ============================================================ */}
-        {/* VIEW 1: FULL SPREADSHEET SHEET ENTRY MODE */}
-        {/* ============================================================ */}
+        {/* ── VIEW 1: BULK SHEET ENTRY ───────────────────────────────────────── */}
         {activeViewMode === 'sheet' && (
-          <div style={{ marginBottom: '0' }}>
-            
-            {/* Sheet Control Bar & Live Stats */}
-            <div style={{
-              backgroundColor: theme.bg2,
-              borderRadius: '0',
-              border: 'none',
-              borderBottom: `2px solid ${darkMode ? 'rgba(16, 185, 129, 0.4)' : '#10b981'}`,
-              boxShadow: theme.shadow,
-              padding: '14px 16px',
-              marginBottom: '0',
-            }}>
-              <div style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '16px',
-                marginBottom: '16px',
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+          <div>
+            {/* Sheet Controls & Live Totals */}
+            <div className="bg-white border-b border-slate-200 px-6 py-4">
+              <div className="flex items-end justify-between gap-4 flex-wrap mb-4">
+                <div className="flex items-end gap-4 flex-wrap">
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 800, color: theme.text2, textTransform: 'uppercase', marginBottom: '4px' }}>
-                      📅 Production Date (Applies to All Entries)
+                    <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">
+                      Production Date
                     </label>
                     <input
                       type="date"
                       value={sheetDate}
                       onChange={(e) => setSheetDate(e.target.value)}
-                      style={{
-                        padding: '10px 14px',
-                        borderRadius: '10px',
-                        border: `1px solid ${theme.inputBorder}`,
-                        backgroundColor: theme.inputBg,
-                        color: theme.text,
-                        fontWeight: 700,
-                        fontSize: '0.9rem',
-                        outline: 'none',
-                      }}
+                      className="bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold text-slate-900 outline-none focus:border-blue-500"
                     />
                   </div>
-
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 800, color: theme.text2, textTransform: 'uppercase', marginBottom: '4px' }}>
-                      🔍 Filter Tyres in Sheet
+                    <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">
+                      Filter Tyres
                     </label>
                     <input
                       type="text"
-                      placeholder="Type tyre size/pattern (e.g. 90/90, Legend)..."
+                      placeholder="Search size or pattern..."
                       value={sheetSearchQuery}
                       onChange={(e) => setSheetSearchQuery(e.target.value)}
-                      style={{
-                        padding: '10px 14px',
-                        width: isMobile ? '100%' : '280px',
-                        borderRadius: '10px',
-                        border: `1px solid ${theme.inputBorder}`,
-                        backgroundColor: theme.inputBg,
-                        color: theme.text,
-                        fontSize: '0.9rem',
-                        outline: 'none',
-                      }}
+                      className="w-64 bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500"
                     />
                   </div>
                 </div>
 
-                {/* Save Sheet Action Button (Sticky Top) */}
-                <div style={{ display: 'flex', gap: '10px' }}>
-                  <button
-                    onClick={handleSaveSheet}
-                    disabled={savingSheet}
-                    style={{
-                      padding: '12px 28px',
-                      backgroundColor: '#10b981',
-                      color: '#ffffff',
-                      border: 'none',
-                      borderRadius: '12px',
-                      fontSize: '0.95rem',
-                      fontWeight: 800,
-                      cursor: savingSheet ? 'not-allowed' : 'pointer',
-                      boxShadow: '0 4px 16px rgba(16, 185, 129, 0.4)',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                    }}
-                  >
-                    {savingSheet ? '⏳ Saving Sheet...' : `💾 Save Sheet (${sheetStats.filledCount} Items)`}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={handleSaveSheet}
+                  disabled={savingSheet}
+                  className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  {savingSheet ? 'Saving Sheet...' : `Save Sheet (${sheetStats.filledCount} Rows)`}
+                </button>
               </div>
 
-              {/* Dynamic KPI Live Calculation Bar */}
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-                gap: '12px',
-                paddingTop: '16px',
-                borderTop: `1px solid ${theme.border}`,
-              }}>
-                <div style={{ background: darkMode ? 'rgba(59, 130, 246, 0.15)' : '#eff6ff', padding: '12px', borderRadius: '10px', textAlign: 'center' }}>
-                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#2563eb', textTransform: 'uppercase' }}>🏭 Total Curing</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#2563eb' }}>{sheetStats.totalCuring.toLocaleString('en-IN')} pcs</div>
-                </div>
-                <div style={{ background: darkMode ? 'rgba(16, 185, 129, 0.15)' : '#f0fdf4', padding: '12px', borderRadius: '10px', textAlign: 'center' }}>
-                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#10b981', textTransform: 'uppercase' }}>📦 1st Grade Packing</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#10b981' }}>+{sheetStats.totalPacking.toLocaleString('en-IN')} pcs</div>
-                </div>
-                <div style={{ background: darkMode ? 'rgba(245, 158, 11, 0.15)' : '#fffbeb', padding: '12px', borderRadius: '10px', textAlign: 'center' }}>
-                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#d97706', textTransform: 'uppercase' }}>⚠️ 2nd Grade</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#d97706' }}>{sheetStats.totalSecond.toLocaleString('en-IN')} pcs</div>
-                </div>
-                <div style={{ background: darkMode ? 'rgba(239, 68, 68, 0.15)' : '#fef2f2', padding: '12px', borderRadius: '10px', textAlign: 'center' }}>
-                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#ef4444', textTransform: 'uppercase' }}>❌ 3rd / Lose</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#ef4444' }}>{(sheetStats.totalThird + sheetStats.totalLose).toLocaleString('en-IN')} pcs</div>
-                </div>
-                <div style={{ background: darkMode ? 'rgba(168, 85, 247, 0.15)' : '#faf5ff', padding: '12px', borderRadius: '10px', textAlign: 'center' }}>
-                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#a855f7', textTransform: 'uppercase' }}>📝 Active Rows</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#a855f7' }}>{sheetStats.filledCount} / {tyres.length}</div>
-                </div>
+              {/* Compact 5-stat KPI Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-4 border-t border-slate-100">
+                {[
+                  { label: 'Total Curing', val: `${fNum(sheetStats.totalCuring)} pcs`, cls: 'text-blue-700' },
+                  { label: 'A Grade (1st)', val: `${fNum(sheetStats.totalA)} pcs`, cls: 'text-slate-800' },
+                  { label: 'Total Packing', val: `+${fNum(sheetStats.totalPacking)} pcs`, cls: 'text-emerald-700' },
+                  { label: 'B / C / Loose', val: `${fNum(sheetStats.totalB)} / ${fNum(sheetStats.totalC)} / ${fNum(sheetStats.totalLoose)}`, cls: 'text-amber-700' },
+                  { label: 'Active Rows', val: `${sheetStats.filledCount} / ${tyres.length}`, cls: 'text-slate-700' },
+                ].map((stat) => (
+                  <div key={stat.label} className="bg-slate-50 border border-slate-200/80 rounded-lg px-3.5 py-2.5">
+                    <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide">{stat.label}</div>
+                    <div className={`mt-0.5 text-lg font-bold tabular-nums ${stat.cls}`}>{stat.val}</div>
+                  </div>
+                ))}
               </div>
             </div>
 
-            {/* Interactive Sheet Table */}
-            <div style={{
-              backgroundColor: theme.bg2,
-              borderRadius: '0',
-              border: 'none',
-              boxShadow: 'none',
-              overflow: 'hidden',
-            }}>
-              <div style={{ overflowX: 'auto', maxHeight: 'calc(100vh - 260px)' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
-                  <thead style={{ position: 'sticky', top: 0, zIndex: 10, backgroundColor: darkMode ? '#0f172a' : '#0f172a', color: '#ffffff' }}>
-                    <tr>
-                      <th style={{ padding: '12px 14px', width: '40px' }}>#</th>
-                      <th style={{ padding: '12px 14px', minWidth: '220px' }}>Auto Tyre Item & Pattern</th>
-                      <th style={{ padding: '12px 14px', width: '120px', backgroundColor: '#1e3a8a' }}>All Curing *</th>
-                      <th style={{ padding: '12px 14px', width: '90px' }}>Prod (+)</th>
-                      <th style={{ padding: '12px 14px', width: '90px' }}>Repair (-)</th>
-                      <th style={{ padding: '12px 14px', width: '90px' }}>2nd (-)</th>
-                      <th style={{ padding: '12px 14px', width: '90px' }}>3rd (-)</th>
-                      <th style={{ padding: '12px 14px', width: '90px' }}>Lose (-)</th>
-                      <th style={{ padding: '12px 14px', width: '130px', textAlign: 'center', backgroundColor: '#065f46' }}>Net Packing</th>
-                      <th style={{ padding: '12px 14px', width: '100px' }}>Weight (kg)</th>
-                      <th style={{ padding: '12px 14px', minWidth: '150px' }}>Remark / Notes</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredTyresForSheet.map((t, idx) => {
-                      const row = sheetEntries[t.id] || {};
-                      const rowCuring = parseInt(row.all_curing || 0);
-                      const rowPacking = calculateRowPacking(row);
-                      const isFilled = rowCuring > 0;
+            {/* Spreadsheet Table */}
+            <div className="bg-white overflow-x-auto max-h-[calc(100vh-270px)]">
+              <table className="w-full text-sm border-collapse">
+                <thead className="sticky top-0 z-10 bg-slate-900 text-white text-xs font-semibold uppercase tracking-wide">
+                  <tr>
+                    <th className="px-4 py-3 text-left w-10">#</th>
+                    <th className="px-4 py-3 text-left min-w-52">Auto Tyre Item</th>
+                    {SHEET_NUMERIC_FIELDS.map((col) => (
+                      <th
+                        key={col.key}
+                        className={`px-2.5 py-3 text-center w-28 ${
+                          col.emphasis === 'primary'
+                            ? 'bg-blue-900'
+                            : col.emphasis === 'packing'
+                            ? 'bg-emerald-800'
+                            : ''
+                        }`}
+                      >
+                        {col.label}
+                      </th>
+                    ))}
+                    <th className="px-2.5 py-3 text-center w-24">Weight (kg)</th>
+                    <th className="px-4 py-3 text-left min-w-40">Remark</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredTyresForSheet.map((t, idx) => {
+                    const row = sheetEntries[t.id] || EMPTY_ENTRY;
+                    const isFilled =
+                      parseInt(row.all_curing || 0, 10) > 0 ||
+                      parseInt(row.total_packing || 0, 10) > 0;
 
-                      return (
-                        <tr
-                          key={t.id}
-                          style={{
-                            borderBottom: `1px solid ${theme.border}`,
-                            backgroundColor: isFilled ? theme.activeRowBg : (idx % 2 === 0 ? theme.bg2 : theme.bg3),
-                            transition: 'background-color 0.15s ease',
-                          }}
-                        >
-                          <td style={{ padding: '10px 14px', fontWeight: 600, color: theme.text2 }}>
-                            {idx + 1}
-                          </td>
-                          <td style={{ padding: '10px 14px' }}>
-                            <div style={{ fontWeight: 800, color: theme.text, fontSize: '0.9rem' }}>
-                              {t.tyre} <span style={{ color: '#2563eb' }}>{t.pattern}</span>
-                            </div>
-                            <div style={{ fontSize: '0.75rem', marginTop: '4px', display: 'flex', alignItems: 'center' }}>
-                              <span style={{ 
-                                backgroundColor: t.type === 'TL' ? (darkMode ? 'rgba(59, 130, 246, 0.2)' : '#dbeafe') : (darkMode ? 'rgba(16, 185, 129, 0.2)' : '#d1fae5'),
-                                color: t.type === 'TL' ? (darkMode ? '#93c5fd' : '#1d4ed8') : (darkMode ? '#6ee7b7' : '#047857'),
-                                padding: '2px 8px',
-                                borderRadius: '6px',
-                                fontWeight: 800,
-                                fontSize: '0.7rem'
-                              }}>
-                                {t.type}
-                              </span>
-                            </div>
-                          </td>
+                    return (
+                      <tr key={t.id} className={isFilled ? 'bg-emerald-50/40' : 'hover:bg-slate-50/70'}>
+                        <td className="px-4 py-2.5 text-xs text-slate-400 tabular-nums">{idx + 1}</td>
+                        <td className="px-4 py-2.5">
+                          <div className="font-semibold text-slate-900">
+                            {t.tyre} <span className="text-blue-700">{t.pattern}</span>
+                          </div>
+                          <span
+                            className={`inline-block mt-0.5 text-[11px] font-semibold px-2 py-0.5 rounded ${
+                              t.type === 'TL'
+                                ? 'bg-blue-50 text-blue-700'
+                                : 'bg-emerald-50 text-emerald-700'
+                            }`}
+                          >
+                            {t.type}
+                          </span>
+                        </td>
 
-                          {/* All Curing Input */}
-                          <td style={{ padding: '6px 10px', backgroundColor: isFilled ? 'rgba(59, 130, 246, 0.1)' : 'transparent' }}>
-                            <input
-                              type="number"
-                              placeholder="0"
-                              value={row.all_curing || ''}
-                              onChange={(e) => handleSheetFieldChange(t.id, 'all_curing', e.target.value)}
-                              style={{
-                                width: '100%',
-                                padding: '8px 10px',
-                                borderRadius: '8px',
-                                border: `2px solid ${isFilled ? '#2563eb' : theme.inputBorder}`,
-                                backgroundColor: theme.inputBg,
-                                color: theme.text,
-                                fontWeight: 800,
-                                fontSize: '0.95rem',
-                                outline: 'none',
-                              }}
-                            />
-                          </td>
+                        {SHEET_NUMERIC_FIELDS.map((col) => {
+                          const val = row[col.key] ?? '';
+                          const isPacking = col.emphasis === 'packing';
+                          const isPrimary = col.emphasis === 'primary';
+                          return (
+                            <td key={col.key} className="px-2 py-2">
+                              <input
+                                type="number"
+                                placeholder={col.placeholder}
+                                value={val}
+                                onChange={(e) => handleSheetFieldChange(t.id, col.key, e.target.value)}
+                                className={`w-full px-2 py-1.5 rounded-lg text-center tabular-nums text-sm outline-none bg-white border ${
+                                  isPrimary && isFilled
+                                    ? 'border-blue-500 font-bold text-slate-900'
+                                    : isPacking && parseInt(val || 0, 10) > 0
+                                    ? 'border-emerald-500 font-bold text-emerald-700'
+                                    : 'border-slate-200 focus:border-blue-500'
+                                } ${col.tone || 'text-slate-900'}`}
+                              />
+                            </td>
+                          );
+                        })}
 
-                          {/* Production Tyre (+) */}
-                          <td style={{ padding: '6px 8px' }}>
-                            <input
-                              type="number"
-                              value={row.production_tyre || '0'}
-                              onChange={(e) => handleSheetFieldChange(t.id, 'production_tyre', e.target.value)}
-                              style={{
-                                width: '100%',
-                                padding: '8px 6px',
-                                borderRadius: '8px',
-                                border: `1px solid ${theme.inputBorder}`,
-                                backgroundColor: theme.inputBg,
-                                color: theme.text,
-                                textAlign: 'center',
-                                outline: 'none',
-                              }}
-                            />
-                          </td>
-
-                          {/* Repair (-) */}
-                          <td style={{ padding: '6px 8px' }}>
-                            <input
-                              type="number"
-                              value={row.repair || '0'}
-                              onChange={(e) => handleSheetFieldChange(t.id, 'repair', e.target.value)}
-                              style={{
-                                width: '100%',
-                                padding: '8px 6px',
-                                borderRadius: '8px',
-                                border: `1px solid ${theme.inputBorder}`,
-                                backgroundColor: theme.inputBg,
-                                color: theme.text,
-                                textAlign: 'center',
-                                outline: 'none',
-                              }}
-                            />
-                          </td>
-
-                          {/* 2nd Grade (-) */}
-                          <td style={{ padding: '6px 8px' }}>
-                            <input
-                              type="number"
-                              value={row.second_grade || '0'}
-                              onChange={(e) => handleSheetFieldChange(t.id, 'second_grade', e.target.value)}
-                              style={{
-                                width: '100%',
-                                padding: '8px 6px',
-                                borderRadius: '8px',
-                                border: `1px solid ${theme.inputBorder}`,
-                                backgroundColor: theme.inputBg,
-                                color: '#d97706',
-                                fontWeight: 700,
-                                textAlign: 'center',
-                                outline: 'none',
-                              }}
-                            />
-                          </td>
-
-                          {/* 3rd Grade (-) */}
-                          <td style={{ padding: '6px 8px' }}>
-                            <input
-                              type="number"
-                              value={row.third_grade || '0'}
-                              onChange={(e) => handleSheetFieldChange(t.id, 'third_grade', e.target.value)}
-                              style={{
-                                width: '100%',
-                                padding: '8px 6px',
-                                borderRadius: '8px',
-                                border: `1px solid ${theme.inputBorder}`,
-                                backgroundColor: theme.inputBg,
-                                color: '#ef4444',
-                                fontWeight: 700,
-                                textAlign: 'center',
-                                outline: 'none',
-                              }}
-                            />
-                          </td>
-
-                          {/* Lose Tyre (-) */}
-                          <td style={{ padding: '6px 8px' }}>
-                            <input
-                              type="number"
-                              value={row.lose_tyre || '0'}
-                              onChange={(e) => handleSheetFieldChange(t.id, 'lose_tyre', e.target.value)}
-                              style={{
-                                width: '100%',
-                                padding: '8px 6px',
-                                borderRadius: '8px',
-                                border: `1px solid ${theme.inputBorder}`,
-                                backgroundColor: theme.inputBg,
-                                color: '#ef4444',
-                                fontWeight: 700,
-                                textAlign: 'center',
-                                outline: 'none',
-                              }}
-                            />
-                          </td>
-
-                          {/* Net Packing Calculated Stock */}
-                          <td style={{ padding: '10px 14px', textAlign: 'center', backgroundColor: isFilled ? 'rgba(16, 185, 129, 0.1)' : 'transparent' }}>
-                            <span style={{
-                              display: 'inline-block',
-                              padding: '4px 10px',
-                              borderRadius: '8px',
-                              backgroundColor: rowPacking > 0 ? 'rgba(16, 185, 129, 0.2)' : 'rgba(148, 163, 184, 0.15)',
-                              color: rowPacking > 0 ? '#10b981' : theme.text2,
-                              fontWeight: 800,
-                              fontSize: '0.95rem',
-                            }}>
-                              {rowPacking > 0 ? `+${rowPacking}` : rowPacking} pcs
-                            </span>
-                          </td>
-
-                          {/* Actual Weight */}
-                          <td style={{ padding: '6px 8px' }}>
-                            <input
-                              type="text"
-                              placeholder="kg"
-                              value={row.actual_weight || ''}
-                              onChange={(e) => handleSheetFieldChange(t.id, 'actual_weight', e.target.value)}
-                              style={{
-                                width: '100%',
-                                padding: '8px 6px',
-                                borderRadius: '8px',
-                                border: `1px solid ${theme.inputBorder}`,
-                                backgroundColor: theme.inputBg,
-                                color: theme.text,
-                                textAlign: 'center',
-                                outline: 'none',
-                              }}
-                            />
-                          </td>
-
-                          {/* Remark */}
-                          <td style={{ padding: '6px 8px' }}>
-                            <input
-                              type="text"
-                              placeholder="Shift / Remarks..."
-                              value={row.remark || ''}
-                              onChange={(e) => handleSheetFieldChange(t.id, 'remark', e.target.value)}
-                              style={{
-                                width: '100%',
-                                padding: '8px 10px',
-                                borderRadius: '8px',
-                                border: `1px solid ${theme.inputBorder}`,
-                                backgroundColor: theme.inputBg,
-                                color: theme.text,
-                                outline: 'none',
-                              }}
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-
-                    {!filteredTyresForSheet.length && (
-                      <tr>
-                        <td colSpan="11" style={{ textAlign: 'center', padding: '30px', color: theme.text2 }}>
-                          No tyres matched your search "{sheetSearchQuery}".
+                        <td className="px-2 py-2">
+                          <input
+                            type="text"
+                            placeholder="kg"
+                            value={row.actual_weight || ''}
+                            onChange={(e) => handleSheetFieldChange(t.id, 'actual_weight', e.target.value)}
+                            className="w-full px-2 py-1.5 rounded-lg text-center tabular-nums text-sm bg-white border border-slate-200 outline-none focus:border-blue-500"
+                          />
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            type="text"
+                            placeholder="Notes..."
+                            value={row.remark || ''}
+                            onChange={(e) => handleSheetFieldChange(t.id, 'remark', e.target.value)}
+                            className="w-full px-2.5 py-1.5 rounded-lg text-sm bg-white border border-slate-200 outline-none focus:border-blue-500"
+                          />
                         </td>
                       </tr>
-                    )}
-                  </tbody>
-                </table>
+                    );
+                  })}
+
+                  {!filteredTyresForSheet.length && (
+                    <tr>
+                      <td colSpan={10} className="px-6 py-8 text-center text-sm text-slate-500">
+                        No tyres matched &ldquo;{sheetSearchQuery}&rdquo;.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Sticky Bottom Bar */}
+            <div className="sticky bottom-0 z-20 bg-white border-t border-slate-200 px-6 py-3 flex items-center justify-between gap-4 flex-wrap">
+              <div className="text-sm text-slate-600 tabular-nums">
+                Showing <span className="font-semibold text-slate-900">{filteredTyresForSheet.length}</span> tyres · Filled:{' '}
+                <span className="font-semibold text-emerald-700">{sheetStats.filledCount}</span>
               </div>
-
-              {/* Bottom Sticky Action Bar */}
-              <div style={{
-                position: 'sticky',
-                bottom: 0,
-                zIndex: 20,
-                padding: '12px 20px',
-                backgroundColor: theme.bg2,
-                borderTop: `2px solid ${darkMode ? 'rgba(16, 185, 129, 0.4)' : '#10b981'}`,
-                boxShadow: '0 -4px 20px rgba(0,0,0,0.12)',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '12px',
-              }}>
-                <div style={{ fontSize: '0.85rem', color: theme.text2 }}>
-                  Showing <strong>{filteredTyresForSheet.length}</strong> tyres | Filled: <strong style={{ color: '#10b981' }}>{sheetStats.filledCount}</strong> entries
-                </div>
-
-                <div style={{ display: 'flex', gap: '12px' }}>
-                  <button
-                    onClick={() => {
-                      if (confirm('Kya aap saari sheet clear karna chahte hain?')) {
-                        const reset = {};
-                        tyres.forEach((t) => {
-                          reset[t.id] = { all_curing: '', production_tyre: '0', repair: '0', second_grade: '0', third_grade: '0', lose_tyre: '0', actual_weight: '', remark: '' };
-                        });
-                        setSheetEntries(reset);
-                      }
-                    }}
-                    style={{
-                      padding: '10px 18px',
-                      backgroundColor: darkMode ? '#1e293b' : '#e2e8f0',
-                      color: theme.text,
-                      border: `1px solid ${theme.border}`,
-                      borderRadius: '10px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    🧹 Clear Sheet
-                  </button>
-
-                  <button
-                    onClick={handleSaveSheet}
-                    disabled={savingSheet}
-                    style={{
-                      padding: '12px 32px',
-                      backgroundColor: '#10b981',
-                      color: '#ffffff',
-                      border: 'none',
-                      borderRadius: '12px',
-                      fontSize: '0.95rem',
-                      fontWeight: 800,
-                      cursor: savingSheet ? 'not-allowed' : 'pointer',
-                      boxShadow: '0 4px 16px rgba(16, 185, 129, 0.4)',
-                    }}
-                  >
-                    {savingSheet ? '⏳ Saving...' : `💾 Save Sheet (${sheetStats.filledCount} Entries)`}
-                  </button>
-                </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (confirm('Clear all entered rows in the sheet?')) {
+                      setSheetEntries(buildBlankSheet(tyres));
+                    }
+                  }}
+                  className="px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700 cursor-pointer"
+                >
+                  Clear Sheet
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveSheet}
+                  disabled={savingSheet}
+                  className="px-6 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+                >
+                  {savingSheet ? 'Saving...' : `Save Sheet (${sheetStats.filledCount})`}
+                </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* ============================================================ */}
-        {/* VIEW 2: EXCEL IMPORT CARD */}
-        {/* ============================================================ */}
+        {/* ── VIEW 2: EXCEL IMPORT ───────────────────────────────────────────── */}
         {activeViewMode === 'excel' && (
-          <div style={{
-            backgroundColor: theme.bg2,
-            borderRadius: '16px',
-            boxShadow: theme.shadow,
-            border: `2px solid ${theme.border}`,
-            padding: isMobile ? '16px' : '24px',
-            marginBottom: '24px',
-            borderLeft: `6px solid #0d9488`,
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <h3 style={{ color: '#0d9488', margin: 0, fontSize: isMobile ? '1rem' : '1.2rem', fontWeight: 700 }}>
-                  📊 Bulk Excel Import (Auto Production)
-                </h3>
-                <p style={{ color: theme.text2, fontSize: '0.8rem', marginTop: '4px' }}>
-                  Upload Auto Production Excel file (.xls / .xlsx) to bulk import production entries
-                </p>
-              </div>
-              <span style={{ fontSize: '2rem' }}>📁</span>
-            </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs max-w-3xl">
+            <h2 className="text-base font-bold text-slate-900">Bulk Excel Import</h2>
+            <p className="mt-0.5 text-sm text-slate-500 mb-5">
+              Upload Auto Production spreadsheet (.xlsx / .xls) to import entries
+            </p>
 
-            <form onSubmit={handleExcelImport} style={{ marginTop: '16px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
+            <form onSubmit={handleExcelImport} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: theme.text, marginBottom: '4px' }}>📄 Excel File (.xlsx / .xls)</label>
+                  <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">
+                    Excel File (.xlsx / .xls)
+                  </label>
                   <input
                     id="autoTyreExcelInput"
                     type="file"
                     accept=".xlsx, .xls"
                     onChange={(e) => setExcelFile(e.target.files[0])}
-                    style={{ width: '100%', padding: '8px 12px', border: `2px solid ${theme.border}`, borderRadius: '10px', backgroundColor: theme.bg, color: theme.text, fontSize: '0.85rem' }}
                     required
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 text-sm text-slate-900"
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: theme.text, marginBottom: '4px' }}>📅 Entry Date (Optional)</label>
+                  <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">
+                    Entry Date (Optional)
+                  </label>
                   <input
                     type="date"
                     value={importDate}
                     onChange={(e) => setImportDate(e.target.value)}
-                    style={{ width: '100%', padding: '8px 12px', border: `2px solid ${theme.border}`, borderRadius: '10px', backgroundColor: theme.bg, color: theme.text, fontSize: '0.85rem' }}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm text-slate-900 outline-none focus:border-blue-500"
                   />
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.85rem', color: theme.text }}>
-                  <input type="checkbox" checked={clearExisting} onChange={(e) => setClearExisting(e.target.checked)} style={{ width: '18px', height: '18px', accentColor: '#0d9488' }} />
-                  Reset Old Production Entries
+              <div className="flex items-center justify-between gap-4 flex-wrap pt-2">
+                <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={clearExisting}
+                    onChange={(e) => setClearExisting(e.target.checked)}
+                    className="w-4 h-4 accent-slate-900"
+                  />
+                  Reset old production entries
                 </label>
+
                 <button
                   type="submit"
                   disabled={uploading || !excelFile}
-                  style={{ padding: '10px 28px', backgroundColor: '#0d9488', color: 'white', border: 'none', borderRadius: '10px', fontSize: '0.9rem', fontWeight: 700, cursor: uploading || !excelFile ? 'not-allowed' : 'pointer', opacity: uploading || !excelFile ? 0.6 : 1 }}
+                  className="px-5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
                 >
-                  {uploading ? '⏳ Importing...' : '🚀 Import Data'}
+                  {uploading ? 'Importing...' : 'Import Data'}
                 </button>
               </div>
             </form>
 
             {importResult && (
-              <div style={{ marginTop: '20px', padding: '16px', backgroundColor: darkMode ? '#0f172a' : '#f8fafc', borderRadius: '12px', border: '2px solid #0d9488' }}>
-                <h4 style={{ margin: '0 0 12px 0', color: '#0d9488' }}>📋 Import Summary</h4>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
-                  <div style={{ backgroundColor: theme.bg2, padding: '12px', borderRadius: '8px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '0.75rem', color: theme.text2 }}>Entries Imported</div>
-                    <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#0d9488' }}>{importResult.created_entries}</div>
+              <div className="mt-6 pt-5 border-t border-slate-100 grid grid-cols-3 gap-4">
+                {[
+                  { label: 'Entries Imported', val: fNum(importResult.created_entries), cls: 'text-slate-900' },
+                  { label: 'Total Curing', val: fNum(importResult.total_curing), cls: 'text-blue-700' },
+                  { label: 'Total Packing', val: fNum(importResult.total_packing), cls: 'text-emerald-700' },
+                ].map((r) => (
+                  <div key={r.label} className="bg-slate-50 border border-slate-200/80 rounded-lg p-3.5 text-center">
+                    <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide">{r.label}</div>
+                    <div className={`mt-1 text-xl font-bold tabular-nums ${r.cls}`}>{r.val}</div>
                   </div>
-                  <div style={{ backgroundColor: theme.bg2, padding: '12px', borderRadius: '8px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '0.75rem', color: theme.text2 }}>Total Curing Pcs</div>
-                    <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#2563eb' }}>{importResult.total_curing}</div>
-                  </div>
-                  <div style={{ backgroundColor: theme.bg2, padding: '12px', borderRadius: '8px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '0.75rem', color: theme.text2 }}>Total Packing Stock</div>
-                    <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#10b981' }}>{importResult.total_packing}</div>
-                  </div>
-                </div>
+                ))}
               </div>
             )}
           </div>
         )}
 
-        {/* ============================================================ */}
-        {/* VIEW 3: SINGLE PRODUCTION ENTRY (WITH SEARCHABLE COMBOBOX) */}
-        {/* ============================================================ */}
+        {/* ── VIEW 3: SINGLE ENTRY + RECENT LOG ──────────────────────────────── */}
         {activeViewMode === 'single' && (
-          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '24px' }}>
-            
-            {/* Form Box */}
-            <div style={{
-              backgroundColor: theme.bg2,
-              borderRadius: '16px',
-              boxShadow: theme.shadow,
-              border: `2px solid ${theme.border}`,
-              padding: isMobile ? '16px' : '24px',
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                <h3 style={{ margin: 0, color: theme.text, fontSize: '1.2rem', fontWeight: 700 }}>
-                  ➕ Single Production Entry
-                </h3>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Form Card */}
+            <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 shadow-xs">
+              <div className="flex items-center justify-between gap-2 mb-5">
+                <h2 className="text-base font-bold text-slate-900">New Production Entry</h2>
                 <button
                   type="button"
                   onClick={() => setActiveViewMode('sheet')}
-                  style={{
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    color: '#10b981',
-                    background: 'rgba(16, 185, 129, 0.15)',
-                    border: '1px solid #10b981',
-                    borderRadius: '6px',
-                    padding: '4px 10px',
-                    cursor: 'pointer',
-                  }}
+                  className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md hover:bg-emerald-100 cursor-pointer"
                 >
-                  Switch to Sheet Mode →
+                  Open Sheet Mode
                 </button>
               </div>
 
-              <form onSubmit={handleSubmit}>
-                
-                {/* Searchable Tyre Dropdown Combobox */}
-                <div style={{ marginBottom: '16px', position: 'relative' }}>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: theme.text, marginBottom: '6px' }}>
-                    🚗 Select Auto Tyre (Active Search) *
+              <form onSubmit={handleSubmit} className="space-y-4">
+                {/* Searchable Tyre Combobox */}
+                <div className="relative">
+                  <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">
+                    Auto Tyre *
                   </label>
-
-                  {/* Active Selected Card / Search Trigger */}
-                  <div
+                  <button
+                    type="button"
                     onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                    style={{
-                      width: '100%',
-                      padding: '10px 14px',
-                      border: `2px solid ${isDropdownOpen ? '#2563eb' : theme.inputBorder}`,
-                      borderRadius: '10px',
-                      backgroundColor: theme.inputBg,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                    }}
+                    className={`w-full text-left px-3.5 py-2.5 rounded-lg border bg-white flex items-center justify-between cursor-pointer ${
+                      isDropdownOpen ? 'border-blue-500 ring-1 ring-blue-500' : 'border-slate-200'
+                    }`}
                   >
                     {selectedTyreObject ? (
                       <div>
-                        <div style={{ fontWeight: 800, color: theme.text, fontSize: '0.95rem' }}>
-                          {selectedTyreObject.tyre} <span style={{ color: '#2563eb' }}>{selectedTyreObject.pattern}</span>
+                        <div className="font-semibold text-sm text-slate-900">
+                          {selectedTyreObject.tyre}{' '}
+                          <span className="text-blue-700">{selectedTyreObject.pattern}</span>
                         </div>
-                        <div style={{ fontSize: '0.75rem', color: theme.text2 }}>
-                          Type: {selectedTyreObject.type} | Stock: <strong style={{ color: '#10b981' }}>{selectedTyreObject.stock} pcs</strong>
+                        <div className="text-xs text-slate-500">
+                          {selectedTyreObject.type} · Stock:{' '}
+                          <span className="font-semibold text-emerald-700 tabular-nums">
+                            {fNum(selectedTyreObject.stock)} pcs
+                          </span>
                         </div>
                       </div>
                     ) : (
-                      <span style={{ color: theme.text2, fontSize: '0.9rem' }}>-- Click to Search / Select Tyre --</span>
+                      <span className="text-sm text-slate-400">Select tyre...</span>
                     )}
+                    <span className="text-xs text-slate-400">{isDropdownOpen ? 'Close' : 'Change'}</span>
+                  </button>
 
-                    <span style={{ color: theme.text2, fontSize: '0.8rem' }}>{isDropdownOpen ? '▲' : '▼'}</span>
-                  </div>
-
-                  {/* Searchable Dropdown Menu Popover */}
                   {isDropdownOpen && (
-                    <div style={{
-                      position: 'absolute',
-                      top: '100%',
-                      left: 0,
-                      right: 0,
-                      zIndex: 50,
-                      marginTop: '6px',
-                      backgroundColor: theme.bg2,
-                      border: `2px solid #2563eb`,
-                      borderRadius: '12px',
-                      boxShadow: '0 12px 32px rgba(0,0,0,0.35)',
-                      overflow: 'hidden',
-                    }}>
-                      {/* Search Input */}
-                      <div style={{ padding: '8px 10px', borderBottom: `1px solid ${theme.border}`, backgroundColor: theme.bg3 }}>
+                    <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+                      <div className="p-2 border-b border-slate-100 bg-slate-50">
                         <input
                           type="text"
-                          placeholder="Type tyre name, size, pattern (e.g. 90/90, Legend)..."
+                          placeholder="Search size, pattern..."
                           value={tyreSearchQuery}
                           onChange={(e) => setTyreSearchQuery(e.target.value)}
                           autoFocus
-                          style={{
-                            width: '100%',
-                            padding: '8px 12px',
-                            borderRadius: '8px',
-                            border: `1px solid ${theme.inputBorder}`,
-                            backgroundColor: theme.inputBg,
-                            color: theme.text,
-                            fontSize: '0.85rem',
-                            outline: 'none',
-                          }}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm outline-none focus:border-blue-500"
                         />
                       </div>
-
-                      {/* Filtered Options List */}
-                      <div style={{ maxHeight: '220px', overflowY: 'auto' }}>
+                      <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
                         {filteredTyresForDropdown.map((t) => (
-                          <div
+                          <button
                             key={t.id}
+                            type="button"
                             onClick={() => {
                               setForm({ ...form, tyre_item: t.id });
                               setIsDropdownOpen(false);
                               setTyreSearchQuery('');
                             }}
-                            style={{
-                              padding: '10px 14px',
-                              borderBottom: `1px solid ${theme.border}`,
-                              cursor: 'pointer',
-                              backgroundColor: String(form.tyre_item) === String(t.id) ? (darkMode ? 'rgba(37, 99, 235, 0.25)' : '#eff6ff') : 'transparent',
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                            }}
+                            className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 cursor-pointer ${
+                              String(form.tyre_item) === String(t.id) ? 'bg-blue-50/60' : ''
+                            }`}
                           >
                             <div>
-                              <div style={{ fontWeight: 700, color: theme.text, fontSize: '0.875rem' }}>
-                                {t.tyre} <span style={{ color: '#2563eb' }}>{t.pattern}</span>
+                              <div className="text-sm font-semibold text-slate-900">
+                                {t.tyre} <span className="text-blue-700">{t.pattern}</span>
                               </div>
-                              <div style={{ fontSize: '0.75rem', color: theme.text2 }}>
-                                Type: {t.type}
-                              </div>
+                              <div className="text-xs text-slate-500">{t.type}</div>
                             </div>
-                            <span style={{
-                              padding: '2px 8px',
-                              borderRadius: '6px',
-                              backgroundColor: darkMode ? 'rgba(16, 185, 129, 0.2)' : '#f0fdf4',
-                              color: '#10b981',
-                              fontSize: '0.75rem',
-                              fontWeight: 700,
-                            }}>
-                              Stock: {t.stock}
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 tabular-nums">
+                              {fNum(t.stock)}
                             </span>
-                          </div>
+                          </button>
                         ))}
-
                         {!filteredTyresForDropdown.length && (
-                          <div style={{ padding: '16px', textAlign: 'center', color: theme.text2, fontSize: '0.85rem' }}>
-                            No tyres found matching "{tyreSearchQuery}".
+                          <div className="p-4 text-center text-sm text-slate-500">
+                            No matching tyres.
                           </div>
                         )}
                       </div>
@@ -1177,96 +709,140 @@ export default function AutoTyreProduction() {
                   )}
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
+                {/* Date & Total Curing */}
+                <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: theme.text, marginBottom: '4px' }}>📅 Date *</label>
-                    <input type="date" name="date" value={form.date} onChange={handleChange} required style={{ width: '100%', padding: '10px 14px', border: `2px solid ${theme.border}`, borderRadius: '10px', backgroundColor: theme.bg, color: theme.text, fontSize: '0.85rem' }} />
+                    <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1">
+                      Date *
+                    </label>
+                    <input
+                      type="date"
+                      name="date"
+                      value={form.date}
+                      onChange={handleChange}
+                      required
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 outline-none focus:border-blue-500"
+                    />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: theme.text, marginBottom: '4px' }}>🏭 All Curing *</label>
-                    <input type="number" name="all_curing" value={form.all_curing} onChange={handleChange} required placeholder="e.g. 100" style={{ width: '100%', padding: '10px 14px', border: `2px solid ${theme.border}`, borderRadius: '10px', backgroundColor: theme.bg, color: theme.text, fontSize: '0.85rem', fontWeight: 700 }} />
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1fr 1fr 1fr', gap: '10px', marginBottom: '14px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: theme.text }}>Production (+)</label>
-                    <input type="number" name="production_tyre" value={form.production_tyre} onChange={handleChange} style={{ width: '100%', padding: '8px 10px', border: `1px solid ${theme.border}`, borderRadius: '8px', backgroundColor: theme.bg, color: theme.text }} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: theme.text }}>Repair (-)</label>
-                    <input type="number" name="repair" value={form.repair} onChange={handleChange} style={{ width: '100%', padding: '8px 10px', border: `1px solid ${theme.border}`, borderRadius: '8px', backgroundColor: theme.bg, color: theme.text }} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: theme.text }}>2nd Grade (-)</label>
-                    <input type="number" name="second_grade" value={form.second_grade} onChange={handleChange} style={{ width: '100%', padding: '8px 10px', border: `1px solid ${theme.border}`, borderRadius: '8px', backgroundColor: theme.bg, color: theme.text }} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#ef4444' }}>3rd Grade (-)</label>
-                    <input type="number" name="third_grade" value={form.third_grade} onChange={handleChange} style={{ width: '100%', padding: '8px 10px', border: `1px solid ${theme.border}`, borderRadius: '8px', backgroundColor: theme.bg, color: theme.text }} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#ef4444' }}>Lose Tyre (-)</label>
-                    <input type="number" name="lose_tyre" value={form.lose_tyre} onChange={handleChange} style={{ width: '100%', padding: '8px 10px', border: `1px solid ${theme.border}`, borderRadius: '8px', backgroundColor: theme.bg, color: theme.text }} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: theme.text }}>Weight (kg)</label>
-                    <input type="text" name="actual_weight" placeholder="e.g. 7.5" value={form.actual_weight} onChange={handleChange} style={{ width: '100%', padding: '8px 10px', border: `1px solid ${theme.border}`, borderRadius: '8px', backgroundColor: theme.bg, color: theme.text }} />
+                    <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1">
+                      Total Curing *
+                    </label>
+                    <input
+                      type="number"
+                      name="all_curing"
+                      value={form.all_curing}
+                      onChange={handleChange}
+                      required
+                      placeholder="0"
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-bold tabular-nums text-slate-900 outline-none focus:border-blue-500"
+                    />
                   </div>
                 </div>
 
-                <div style={{ marginBottom: '14px' }}>
-                  <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: theme.text, marginBottom: '4px' }}>Remark / Notes</label>
-                  <input type="text" name="remark" placeholder="Shift or batch notes..." value={form.remark} onChange={handleChange} style={{ width: '100%', padding: '8px 12px', border: `1px solid ${theme.border}`, borderRadius: '8px', backgroundColor: theme.bg, color: theme.text, fontSize: '0.85rem' }} />
+                {/* 5 Grade / Packing / Loose Fields + Weight */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {SINGLE_NUMERIC_FIELDS.map((f) => (
+                    <div key={f.name}>
+                      <label className={`block text-xs font-semibold mb-1 ${f.tone}`}>
+                        {f.label}
+                      </label>
+                      <input
+                        type="number"
+                        name={f.name}
+                        value={form[f.name]}
+                        onChange={handleChange}
+                        required={f.required}
+                        className={`w-full px-3 py-2 rounded-lg text-sm tabular-nums outline-none ${
+                          f.highlight
+                            ? 'border-2 border-emerald-500 font-bold text-emerald-700 bg-emerald-50/30'
+                            : 'border border-slate-200 text-slate-900 focus:border-blue-500'
+                        }`}
+                      />
+                    </div>
+                  ))}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Weight (kg)
+                    </label>
+                    <input
+                      type="text"
+                      name="actual_weight"
+                      placeholder="e.g. 7.5"
+                      value={form.actual_weight}
+                      onChange={handleChange}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm tabular-nums text-slate-900 outline-none focus:border-blue-500"
+                    />
+                  </div>
                 </div>
 
-                <div style={{ backgroundColor: darkMode ? 'rgba(13,148,136,0.1)' : '#ccfbf1', padding: '12px 16px', borderRadius: '10px', border: `2px solid #0d9488`, marginBottom: '14px' }}>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#0d9488', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span>Calculated 1st Grade Packing:</span>
-                    <span style={{ fontSize: '1.15rem', fontWeight: 800 }}>+{calculatePacking()} pcs</span>
-                  </span>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Remark / Notes
+                  </label>
+                  <input
+                    type="text"
+                    name="remark"
+                    placeholder="Shift or batch notes..."
+                    value={form.remark}
+                    onChange={handleChange}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 outline-none focus:border-blue-500"
+                  />
                 </div>
 
-                <button type="submit" disabled={loading} style={{ width: '100%', padding: '12px', backgroundColor: '#0d9488', color: 'white', border: 'none', borderRadius: '10px', fontSize: '0.95rem', fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer' }}>
-                  {loading ? 'Saving...' : '💾 Save Single Entry'}
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  {loading ? 'Saving...' : 'Save Production Entry'}
                 </button>
               </form>
             </div>
 
             {/* Recent Entries Table */}
-            <div style={{
-              backgroundColor: theme.bg2,
-              borderRadius: '16px',
-              boxShadow: theme.shadow,
-              border: `2px solid ${theme.border}`,
-              padding: isMobile ? '16px' : '24px',
-            }}>
-              <h3 style={{ margin: '0 0 16px 0', color: theme.text, fontSize: '1.2rem', fontWeight: 700 }}>
-                📋 Recent Production Entries
-              </h3>
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+            <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/60 flex items-center justify-between">
+                <h2 className="text-base font-bold text-slate-900">Recent Production Entries</h2>
+                <span className="text-xs text-slate-500 tabular-nums">Last {recent.length} entries</span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm border-collapse">
                   <thead>
-                    <tr style={{ borderBottom: `2px solid ${theme.border}`, textAlign: 'left', color: theme.text2 }}>
-                      <th style={{ padding: '8px 12px' }}>Date</th>
-                      <th style={{ padding: '8px 12px' }}>Tyre</th>
-                      <th style={{ padding: '8px 12px' }}>Type</th>
-                      <th style={{ padding: '8px 12px' }}>Curing</th>
-                      <th style={{ padding: '8px 12px' }}>Packing</th>
+                    <tr className="text-xs font-semibold text-slate-500 uppercase tracking-wide border-b border-slate-100">
+                      <th className="px-4 py-2.5 text-left">Date</th>
+                      <th className="px-4 py-2.5 text-left">Tyre</th>
+                      <th className="px-4 py-2.5 text-right tabular-nums">Curing</th>
+                      <th className="px-4 py-2.5 text-right tabular-nums">A / B / C</th>
+                      <th className="px-4 py-2.5 text-right tabular-nums">Packing</th>
+                      <th className="px-4 py-2.5 text-right tabular-nums">Loose</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-slate-100">
                     {recent.map((item) => (
-                      <tr key={item.id} style={{ borderBottom: `1px solid ${theme.border}` }}>
-                        <td style={{ padding: '8px 12px', color: theme.text }}>{item.date}</td>
-                        <td style={{ padding: '8px 12px', fontWeight: 600, color: theme.text }}>{item.tyre_item ? `${item.tyre_item.tyre} ${item.tyre_item.pattern} ${item.tyre_item.type}` : '-'}</td>
-                        <td style={{ padding: '8px 12px', color: theme.text }}>{item.all_curing}</td>
-                        <td style={{ padding: '8px 12px', fontWeight: 800, color: '#10b981' }}>+{item.quantity}</td>
+                      <tr key={item.id} className="hover:bg-slate-50/60">
+                        <td className="px-4 py-2.5 text-slate-600 tabular-nums whitespace-nowrap">{item.date}</td>
+                        <td className="px-4 py-2.5 font-medium text-slate-900">
+                          {item.tyre_item
+                            ? `${item.tyre_item.tyre} ${item.tyre_item.pattern} ${item.tyre_item.type}`
+                            : '—'}
+                        </td>
+                        <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">{fNum(item.all_curing)}</td>
+                        <td className="px-4 py-2.5 text-right tabular-nums text-slate-500">
+                          {fNum(item.production_tyre)} / {fNum(item.second_grade)} / {fNum(item.third_grade)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right tabular-nums font-bold text-emerald-700">
+                          +{fNum(item.quantity)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right tabular-nums text-red-600">{fNum(item.lose_tyre)}</td>
                       </tr>
                     ))}
                     {!recent.length && (
                       <tr>
-                        <td colSpan="4" style={{ textAlign: 'center', color: theme.text2, padding: '24px' }}>No recent entries found.</td>
+                        <td colSpan={6} className="px-6 py-8 text-center text-sm text-slate-500">
+                          No recent entries found.
+                        </td>
                       </tr>
                     )}
                   </tbody>
@@ -1275,9 +851,7 @@ export default function AutoTyreProduction() {
             </div>
           </div>
         )}
-
-      </div>
+      </main>
     </div>
   );
 }
-
