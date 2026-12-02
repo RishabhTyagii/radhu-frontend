@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Navbar from '@/components/Navbar';
 import { apiGet } from '@/lib/api';
 
@@ -107,11 +107,37 @@ export default function CycleTyresDashboard() {
   });
 
   const totals = data?.totals || {};
-  const mainTotals = {
-    ...totals,
-    rfm_stock: totals.rfm_stock ?? 0,
-    total_stock: totals.total_stock ?? 0,
-  };
+  const mainTotals = useMemo(() => {
+    return items.reduce((acc, it) => ({
+      prev_closing_first: acc.prev_closing_first + (it.prev_closing_first ?? 0),
+      prev_closing_second: acc.prev_closing_second + (it.prev_closing_second ?? 0),
+      month_prod_first: acc.month_prod_first + (it.month_prod_first ?? 0),
+      month_prod_second: acc.month_prod_second + (it.month_prod_second ?? 0),
+      month_prod_rejected: acc.month_prod_rejected + (it.month_prod_rejected ?? 0),
+      month_prod_total: acc.month_prod_total + (it.month_prod_total ?? 0),
+      month_sale_first: acc.month_sale_first + (it.month_sale_first ?? 0),
+      month_sale_second: acc.month_sale_second + (it.month_sale_second ?? 0),
+      month_sale_total: acc.month_sale_total + (it.month_sale_total ?? ((it.month_sale_first ?? 0) + (it.month_sale_second ?? 0))),
+      rfm_stock: acc.rfm_stock + (it.rfm_stock ?? 0),
+      closing_first: acc.closing_first + (it.closing_first ?? 0),
+      closing_second: acc.closing_second + (it.closing_second ?? 0),
+      total_stock: acc.total_stock + (it.total_stock ?? ((it.closing_first ?? 0) + (it.closing_second ?? 0) + (it.rfm_stock ?? 0))),
+    }), {
+      prev_closing_first: 0,
+      prev_closing_second: 0,
+      month_prod_first: 0,
+      month_prod_second: 0,
+      month_prod_rejected: 0,
+      month_prod_total: 0,
+      month_sale_first: 0,
+      month_sale_second: 0,
+      month_sale_total: 0,
+      rfm_stock: 0,
+      closing_first: 0,
+      closing_second: 0,
+      total_stock: 0,
+    });
+  }, [items]);
   const availableMonths = data?.available_months || [
     { label: 'August 2026', value: '2026-08' },
     { label: 'July 2026', value: '2026-07' },
@@ -163,7 +189,7 @@ export default function CycleTyresDashboard() {
 
   const isMobile = windowWidth < 768;
 
-  const netCBalance = (totals.month_prod_rejected ?? 0) - (totals.month_sale_rejected ?? 0);
+  const netCBalance = totals.c_closing ?? ((totals.c_opening ?? 0) + (totals.month_prod_rejected ?? 0) - (totals.month_sale_rejected ?? 0));
 
   return (
     <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -241,11 +267,11 @@ export default function CycleTyresDashboard() {
             <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               Total Tyre Stock
             </div>
-            <div style={{ fontSize: '1.6rem', fontWeight: 900, color: (totals.total_stock ?? 0) < 0 ? '#dc2626' : '#0f172a', marginTop: '6px' }}>
-              {(totals.total_stock ?? 0).toLocaleString()} <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#94a3b8' }}>pcs</span>
+            <div style={{ fontSize: '1.6rem', fontWeight: 900, color: mainTotals.total_stock < 0 ? '#dc2626' : '#0f172a', marginTop: '6px' }}>
+              {mainTotals.total_stock.toLocaleString()} <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#94a3b8' }}>pcs</span>
             </div>
             <div style={{ fontSize: '0.75rem', color: '#10b981', marginTop: '4px', fontWeight: 600 }}>
-              1st + 2nd Grade Stock
+              1st: {mainTotals.closing_first.toLocaleString()} | 2nd: {mainTotals.closing_second.toLocaleString()}
             </div>
           </div>
 
@@ -255,10 +281,10 @@ export default function CycleTyresDashboard() {
               Month Production
             </div>
             <div style={{ fontSize: '1.6rem', fontWeight: 900, color: '#059669', marginTop: '6px' }}>
-              {(totals.month_prod_total ?? 0).toLocaleString()} <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#94a3b8' }}>pcs</span>
+              {mainTotals.month_prod_total.toLocaleString()} <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#94a3b8' }}>pcs</span>
             </div>
             <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '4px' }}>
-              1st: {totals.month_prod_first ?? 0} | 2nd: {totals.month_prod_second ?? 0}
+              1st: {mainTotals.month_prod_first.toLocaleString()} | 2nd: {mainTotals.month_prod_second.toLocaleString()}
             </div>
           </div>
 
@@ -268,10 +294,10 @@ export default function CycleTyresDashboard() {
               Grand Total Sales
             </div>
             <div style={{ fontSize: '1.6rem', fontWeight: 900, color: '#2563eb', marginTop: '6px' }}>
-              {(totals.grand_total_sale ?? ((totals.month_sale_first ?? 0) + (totals.month_sale_second ?? 0) + (totals.month_sale_rejected ?? 0))).toLocaleString()} <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#94a3b8' }}>pcs</span>
+              {(totals.grand_total_sale ?? (mainTotals.month_sale_first + mainTotals.month_sale_second + (totals.month_sale_rejected ?? 0) + (totals.month_sale_rfm ?? 0))).toLocaleString()} <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#94a3b8' }}>pcs</span>
             </div>
             <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '4px' }}>
-              1st: {totals.month_sale_first ?? 0} | 2nd: {totals.month_sale_second ?? 0}
+              1st: {mainTotals.month_sale_first.toLocaleString()} | 2nd: {mainTotals.month_sale_second.toLocaleString()}
             </div>
           </div>
 
@@ -281,10 +307,10 @@ export default function CycleTyresDashboard() {
               RFM (Market Return)
             </div>
             <div style={{ fontSize: '1.6rem', fontWeight: 900, color: (totals.rfm_stock ?? 0) < 0 ? '#dc2626' : '#7c3aed', marginTop: '6px' }}>
-              {(totals.rfm_stock ?? -681).toLocaleString()} <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#94a3b8' }}>pcs</span>
+              {(totals.rfm_stock ?? 0).toLocaleString()} <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#94a3b8' }}>pcs</span>
             </div>
             <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '4px' }}>
-              Sale: {totals.month_sale_rfm ?? 681} pcs
+              Sale: {totals.month_sale_rfm ?? 0} pcs
             </div>
           </div>
 
@@ -512,22 +538,22 @@ export default function CycleTyresDashboard() {
                     <td colSpan="5" style={{ padding: '12px 14px', borderRight: '1px solid #334155', letterSpacing: '0.05em' }}>
                       TOTALS ({items.length} items)
                     </td>
-                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{totals.prev_closing_first ?? 0}</td>
-                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{totals.prev_closing_second ?? 0}</td>
-                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{totals.month_prod_first ?? 0}</td>
-                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{totals.month_prod_second ?? 0}</td>
-                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{totals.month_prod_rejected ?? 0}</td>
-                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right', color: '#34d399', backgroundColor: '#064e3b' }}>{totals.month_prod_total ?? 0}</td>
-                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{totals.month_sale_first ?? 0}</td>
-                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{totals.month_sale_second ?? 0}</td>
+                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{mainTotals.prev_closing_first}</td>
+                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{mainTotals.prev_closing_second}</td>
+                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{mainTotals.month_prod_first}</td>
+                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{mainTotals.month_prod_second}</td>
+                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{mainTotals.month_prod_rejected}</td>
+                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right', color: '#34d399', backgroundColor: '#064e3b' }}>{mainTotals.month_prod_total}</td>
+                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{mainTotals.month_sale_first}</td>
+                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{mainTotals.month_sale_second}</td>
                     <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right', color: '#93c5fd', backgroundColor: '#1e3a8a' }}>
-                      {totals.month_sale_total ?? ((totals.month_sale_first ?? 0) + (totals.month_sale_second ?? 0))}
+                      {mainTotals.month_sale_total}
                     </td>
-                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right', color: '#c084fc' }}>{mainTotals.rfm_stock ?? 0}</td>
-                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{totals.closing_first ?? 0}</td>
-                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{totals.closing_second ?? 0}</td>
-                    <td style={{ padding: '12px 14px', textAlign: 'right', color: (mainTotals.total_stock ?? 0) < 0 ? '#f87171' : '#60a5fa', backgroundColor: '#1e3a8a', fontSize: '0.85rem' }}>
-                      {mainTotals.total_stock ?? 0}
+                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right', color: '#c084fc' }}>{mainTotals.rfm_stock}</td>
+                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{mainTotals.closing_first}</td>
+                    <td style={{ padding: '12px 10px', borderRight: '1px solid #334155', textAlign: 'right' }}>{mainTotals.closing_second}</td>
+                    <td style={{ padding: '12px 14px', textAlign: 'right', color: mainTotals.total_stock < 0 ? '#f87171' : '#60a5fa', backgroundColor: '#1e3a8a', fontSize: '0.85rem' }}>
+                      {mainTotals.total_stock}
                     </td>
                   </tr>
                 </tfoot>
@@ -582,7 +608,7 @@ export default function CycleTyresDashboard() {
                   C-Grade (Rejected Stock)
                 </td>
                 <td style={{ padding: '10px 14px', borderRight: '1px solid #f1f5f9', textAlign: 'right', color: '#334155' }}>
-                  {cGradeItems.length > 0 ? (cGradeItems[0].prev_closing_first ?? 0) : 0}
+                  {totals.c_opening ?? 0}
                 </td>
                 <td style={{ padding: '10px 14px', borderRight: '1px solid #f1f5f9', textAlign: 'right', fontWeight: 700, color: '#059669' }}>
                   {totals.month_prod_rejected ?? 0}
@@ -604,16 +630,16 @@ export default function CycleTyresDashboard() {
                   Market Return Stock (RFM)
                 </td>
                 <td style={{ padding: '10px 14px', borderRight: '1px solid #f1f5f9', textAlign: 'right', color: '#334155' }}>
-                  {rfmItems.length > 0 ? (rfmItems[0].prev_closing_first ?? 0) : 0}
+                  {totals.rfm_opening ?? 0}
                 </td>
                 <td style={{ padding: '10px 14px', borderRight: '1px solid #f1f5f9', textAlign: 'right', color: '#94a3b8' }}>
                   0
                 </td>
                 <td style={{ padding: '10px 14px', borderRight: '1px solid #f1f5f9', textAlign: 'right', fontWeight: 700, color: '#dc2626' }}>
-                  {totals.month_sale_rfm ?? 681}
+                  {totals.month_sale_rfm ?? 0}
                 </td>
                 <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 900, backgroundColor: '#f8fafc', color: (totals.rfm_stock ?? 0) < 0 ? '#dc2626' : '#6d28d9' }}>
-                  {totals.rfm_stock ?? -681} pcs
+                  {totals.rfm_stock ?? 0} pcs
                 </td>
               </tr>
             </tbody>
