@@ -548,6 +548,7 @@ export default function RawMaterialTallyPage() {
 
   // Bulk Shift Entry State
   const [bulkDate, setBulkDate] = useState(new Date().toISOString().slice(0, 10));
+  const [reportMonth, setReportMonth] = useState(new Date().toISOString().slice(0, 7));
   const [bulkGroupFilter, setBulkGroupFilter] = useState('');
   const [bulkRows, setBulkRows] = useState([]);
   const [savingBulk, setSavingBulk] = useState(false);
@@ -1101,6 +1102,53 @@ export default function RawMaterialTallyPage() {
           </div>
 
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '4px 6px 4px 10px',
+                borderRadius: '8px',
+                border: '1px solid #a7f3d0',
+                background: '#ecfdf5',
+              }}
+            >
+              <input
+                type="month"
+                value={reportMonth}
+                onChange={(e) => setReportMonth(e.target.value)}
+                title="Select month for Monthly Stock Excel Report"
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  color: '#065f46',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  outline: 'none',
+                  cursor: 'pointer',
+                }}
+              />
+              <a
+                href={`https://api.radhuerp.site/api/rawmaterial/monthly-report/export-excel/?month=${reportMonth}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 12px',
+                  borderRadius: '6px',
+                  background: '#059669',
+                  color: '#ffffff',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  textDecoration: 'none',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <i className="fas fa-file-excel"></i> Monthly Excel
+              </a>
+            </div>
             <button
               onClick={() => window.print()}
               style={{
@@ -1889,6 +1937,31 @@ export default function RawMaterialTallyPage() {
                   >
                     Reset
                   </button>
+                  <a
+                    href={
+                      filterFrom && filterTo
+                        ? `https://api.radhuerp.site/api/rawmaterial/monthly-report/export-excel/?start_date=${filterFrom}&end_date=${filterTo}`
+                        : `https://api.radhuerp.site/api/rawmaterial/monthly-report/export-excel/?month=${reportMonth}`
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '10px 16px',
+                      background: '#ecfdf5',
+                      color: '#047857',
+                      border: '1px solid #10b981',
+                      borderRadius: '8px',
+                      fontWeight: 800,
+                      fontSize: '0.84rem',
+                      textDecoration: 'none',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <i className="fas fa-file-excel"></i> Export Report Excel
+                  </a>
                 </div>
               </div>
             </div>
