@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Navbar from '@/components/Navbar';
 import { apiGet } from '@/lib/api';
 
@@ -80,7 +80,17 @@ export default function CycleTubeDashboard() {
 
   const rawItems = data?.items || [];
 
-  const items = rawItems.filter((item) => {
+  const isRFM = (item) =>
+    (item.sku || '').trim().toUpperCase() === 'CTBRFM1' ||
+    (item.size || '').trim().toUpperCase() === 'RFM' ||
+    (item.brand || '').toLowerCase().includes('return from market');
+  const isRejected = (item) =>
+    (item.sku || '').trim().toUpperCase() === 'CTBRJ1' ||
+    (item.size || '').toLowerCase().includes('rejected');
+
+  const regularRawItems = rawItems.filter((item) => !isRFM(item) && !isRejected(item));
+
+  const items = regularRawItems.filter((item) => {
     if (!debouncedSearch) return true;
     const term = debouncedSearch.toLowerCase();
     return (
@@ -102,6 +112,23 @@ export default function CycleTubeDashboard() {
 
   const stats = data?.stats || {};
   const totals = data?.totals || {};
+  const mainTotals = useMemo(() => {
+    return items.reduce((acc, it) => ({
+      prev_closing: acc.prev_closing + (it.prev_closing || 0),
+      month_production: acc.month_production + (it.month_production || 0),
+      month_sale: acc.month_sale + (it.month_sale || 0),
+      closing_stock: acc.closing_stock + (it.closing_stock || 0),
+      rfm_stock: acc.rfm_stock + (it.rfm_stock || 0),
+      total_stock: acc.total_stock + (it.closing_stock || 0),
+    }), {
+      prev_closing: 0,
+      month_production: 0,
+      month_sale: 0,
+      closing_stock: 0,
+      rfm_stock: 0,
+      total_stock: 0,
+    });
+  }, [items]);
   const availableMonths = data?.available_months || [
     { label: 'August 2026', value: '2026-08' },
     { label: 'July 2026', value: '2026-07' },
@@ -117,7 +144,7 @@ export default function CycleTubeDashboard() {
     const filename = `Cycle_Tube_Dashboard_${selectedMonth || 'current'}_${new Date().toISOString().slice(0, 10)}.csv`;
 
     let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += "#,CODE,SIZE,TYPE,BRAND,PREV CLOSING,THIS MONTH PROD,THIS MONTH SALE,CLOSING STOCK,RFM STOCK,TOTAL STOCK\n";
+    csvContent += "#,CODE,SIZE,TYPE,BRAND,PREV CLOSING,THIS MONTH PROD,THIS MONTH SALE,CLOSING STOCK\n";
 
     items.forEach((item, idx) => {
       const row = [
@@ -130,8 +157,6 @@ export default function CycleTubeDashboard() {
         item.month_production ?? 0,
         item.month_sale ?? 0,
         item.closing_stock ?? 0,
-        item.rfm_stock ?? 0,
-        item.total_stock ?? 0,
       ].join(",");
       csvContent += row + "\n";
     });
@@ -430,10 +455,10 @@ export default function CycleTubeDashboard() {
               borderLeft: '4px solid #64748b',
             }}>
               <div style={{ fontSize: '0.68rem', fontWeight: 700, color: theme.text2, textTransform: 'uppercase' }}>
-                ⏮️ Last Month Closing
+                Last Month Closing
               </div>
               <div style={{ fontSize: '1.25rem', fontWeight: 900, color: theme.text, marginTop: '2px' }}>
-                {(totals.prev_closing || 0).toLocaleString()}
+                {(mainTotals.prev_closing || 0).toLocaleString()}
               </div>
             </div>
 
@@ -446,10 +471,10 @@ export default function CycleTubeDashboard() {
               borderLeft: '4px solid #2563eb',
             }}>
               <div style={{ fontSize: '0.68rem', fontWeight: 700, color: theme.text2, textTransform: 'uppercase' }}>
-                ⚙️ This Month Prod
+                This Month Prod
               </div>
               <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#2563eb', marginTop: '2px' }}>
-                {(totals.month_production || 0).toLocaleString()}
+                {(mainTotals.month_production || 0).toLocaleString()}
               </div>
             </div>
 
@@ -465,39 +490,39 @@ export default function CycleTubeDashboard() {
                 This Month Sale
               </div>
               <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#ef4444', marginTop: '2px' }}>
-                {(totals.month_sale || 0).toLocaleString()}
+                {(mainTotals.month_sale || 0).toLocaleString()}
               </div>
             </div>
 
-            {/* Closing Stock */}
+            {/* Closing Stock (Pure Main Stock) */}
             <div style={{
-              backgroundColor: theme.bg2,
+              backgroundColor: darkMode ? '#064e3b33' : '#ecfdf5',
               padding: '8px 12px',
               borderRadius: '8px',
-              border: `1px solid ${theme.border}`,
-              borderLeft: '4px solid #10b981',
+              border: '2px solid #10b981',
             }}>
-              <div style={{ fontSize: '0.68rem', fontWeight: 700, color: theme.text2, textTransform: 'uppercase' }}>
-                Closing Stock
+              <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#047857', textTransform: 'uppercase' }}>
+                Total Closing Stock
               </div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#10b981', marginTop: '2px' }}>
-                {(totals.closing_stock || 0).toLocaleString()}
+              <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#047857', marginTop: '2px' }}>
+                {(mainTotals.closing_stock || 0).toLocaleString()} <span style={{ fontSize: '0.75rem', fontWeight: 600, color: theme.text2 }}>PCS</span>
               </div>
             </div>
 
-            {/* Grand Total Stock */}
+            {/* RFM Stock (Isolated) */}
             <div style={{
-              backgroundColor: darkMode ? '#1e3a8a33' : '#eff6ff',
+              backgroundColor: darkMode ? '#3b076433' : '#faf5ff',
               padding: '8px 12px',
               borderRadius: '8px',
-              border: '2px solid #3b82f6',
+              border: '1px solid #d8b4fe',
+              borderLeft: '4px solid #7c3aed',
               gridColumn: isMobile ? 'span 2' : 'auto',
             }}>
-              <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#2563eb', textTransform: 'uppercase' }}>
-                Total Stock (+ RFM: {(totals.rfm_stock || 0).toLocaleString()})
+              <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#6d28d9', textTransform: 'uppercase' }}>
+                RFM Stock (Separate)
               </div>
-              <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#1d4ed8', marginTop: '2px' }}>
-                {(totals.total_stock || 0).toLocaleString()} <span style={{ fontSize: '0.75rem', fontWeight: 600, color: theme.text2 }}>PCS</span>
+              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#6d28d9', marginTop: '2px' }}>
+                {(totals.rfm_stock || 0).toLocaleString()} <span style={{ fontSize: '0.72rem', fontWeight: 600, color: theme.text2 }}>PCS</span>
               </div>
             </div>
           </div>
@@ -518,12 +543,11 @@ export default function CycleTubeDashboard() {
           }}>
             <span>Showing <strong style={{ color: theme.primary }}>{items.length}</strong> Tube Items</span>
             <div style={{ display: 'flex', gap: '16px', color: theme.text2 }}>
-              <span>Prev Cl: <strong style={{ color: theme.text }}>{(totals.prev_closing || 0).toLocaleString()}</strong></span>
-              <span>Prod: <strong style={{ color: '#2563eb' }}>+{(totals.month_production || 0).toLocaleString()}</strong></span>
-              <span>Sale: <strong style={{ color: '#ef4444' }}>-{(totals.month_sale || 0).toLocaleString()}</strong></span>
-              <span>Closing: <strong style={{ color: '#10b981' }}>{(totals.closing_stock || 0).toLocaleString()}</strong></span>
-              <span>RFM: <strong style={{ color: '#8b5cf6' }}>{(totals.rfm_stock || 0).toLocaleString()}</strong></span>
-              <span>Total: <strong style={{ color: '#2563eb' }}>{(totals.total_stock || 0).toLocaleString()}</strong></span>
+              <span>Prev Cl: <strong style={{ color: theme.text }}>{(mainTotals.prev_closing || 0).toLocaleString()}</strong></span>
+              <span>Prod: <strong style={{ color: '#2563eb' }}>+{(mainTotals.month_production || 0).toLocaleString()}</strong></span>
+              <span>Sale: <strong style={{ color: '#ef4444' }}>-{(mainTotals.month_sale || 0).toLocaleString()}</strong></span>
+              <span>Closing: <strong style={{ color: '#047857' }}>{(mainTotals.closing_stock || 0).toLocaleString()}</strong></span>
+              <span>RFM (Separate): <strong style={{ color: '#7c3aed' }}>{(totals.rfm_stock || 0).toLocaleString()}</strong></span>
             </div>
           </div>
         </div>
@@ -574,13 +598,13 @@ export default function CycleTubeDashboard() {
                       padding: '2px 8px',
                       borderRadius: '6px',
                     }}>
-                      {(item.total_stock || 0).toLocaleString()} PCS
+                      {(item.closing_stock || 0).toLocaleString()} PCS
                     </span>
                   </div>
 
                   <div style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(3, 1fr)',
+                    gridTemplateColumns: 'repeat(4, 1fr)',
                     gap: '6px',
                     fontSize: '0.72rem',
                     backgroundColor: darkMode ? '#0f172a55' : '#f8fafc',
@@ -602,14 +626,6 @@ export default function CycleTubeDashboard() {
                     <div>
                       <span style={{ color: '#10b981', display: 'block' }}>Closing:</span>
                       <strong style={{ color: '#10b981' }}>{(item.closing_stock || 0).toLocaleString()}</strong>
-                    </div>
-                    <div>
-                      <span style={{ color: '#8b5cf6', display: 'block' }}>RFM:</span>
-                      <strong style={{ color: '#8b5cf6' }}>{(item.rfm_stock || 0).toLocaleString()}</strong>
-                    </div>
-                    <div>
-                      <span style={{ color: '#2563eb', display: 'block' }}>Total:</span>
-                      <strong style={{ color: '#2563eb' }}>{(item.total_stock || 0).toLocaleString()}</strong>
                     </div>
                   </div>
                 </div>
@@ -650,9 +666,7 @@ export default function CycleTubeDashboard() {
                     <th style={{ padding: '10px 14px', textAlign: 'right', color: theme.text }}>LAST MONTH CLOSING</th>
                     <th style={{ padding: '10px 14px', textAlign: 'right', color: '#2563eb' }}>THIS MONTH PROD</th>
                     <th style={{ padding: '10px 14px', textAlign: 'right', color: '#ef4444' }}>THIS MONTH SALE</th>
-                    <th style={{ padding: '10px 14px', textAlign: 'right', color: '#10b981' }}>CLOSING STOCK</th>
-                    <th style={{ padding: '10px 14px', textAlign: 'right', color: '#8b5cf6' }}>R.F.M. STOCK</th>
-                    <th style={{ padding: '10px 14px', textAlign: 'right', color: '#2563eb', fontWeight: 900, backgroundColor: darkMode ? '#1e3a8a22' : '#eff6ff' }}>TOTAL STOCK</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right', color: '#047857', fontWeight: 900, backgroundColor: darkMode ? '#064e3b22' : '#ecfdf5' }}>CLOSING STOCK</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -713,32 +727,22 @@ export default function CycleTubeDashboard() {
                         {(item.month_sale || 0).toLocaleString()}
                       </td>
 
-                      {/* Closing Stock */}
-                      <td style={{ padding: '8px 14px', textAlign: 'right', fontWeight: 800, color: '#10b981' }}>
-                        {(item.closing_stock || 0).toLocaleString()}
-                      </td>
-
-                      {/* RFM Stock */}
-                      <td style={{ padding: '8px 14px', textAlign: 'right', fontWeight: 700, color: '#8b5cf6' }}>
-                        {(item.rfm_stock || 0).toLocaleString()}
-                      </td>
-
-                      {/* Total Stock */}
+                      {/* Closing Stock (Pure Good Stock) */}
                       <td style={{
                         padding: '8px 14px',
                         textAlign: 'right',
                         fontWeight: 900,
-                        color: '#1d4ed8',
-                        backgroundColor: darkMode ? '#1e3a8a15' : '#eff6ff',
+                        color: (item.closing_stock || 0) < 0 ? '#dc2626' : '#047857',
+                        backgroundColor: darkMode ? '#064e3b15' : '#ecfdf5',
                         fontSize: '0.82rem',
                       }}>
-                        {(item.total_stock || 0).toLocaleString()}
+                        {(item.closing_stock || 0).toLocaleString()}
                       </td>
                     </tr>
                   ))}
                   {!items.length && (
                     <tr>
-                      <td colSpan="11" style={{ textAlign: 'center', padding: '40px', color: theme.text2 }}>
+                      <td colSpan="9" style={{ textAlign: 'center', padding: '40px', color: theme.text2 }}>
                         No cycle tube items found.
                       </td>
                     </tr>
@@ -756,33 +760,121 @@ export default function CycleTubeDashboard() {
                         TOTALS ({items.length} Items)
                       </td>
                       <td style={{ padding: '12px 14px', textAlign: 'right', color: theme.text }}>
-                        {(totals.prev_closing || 0).toLocaleString()}
+                        {(mainTotals.prev_closing || 0).toLocaleString()}
                       </td>
                       <td style={{ padding: '12px 14px', textAlign: 'right', color: '#2563eb' }}>
-                        {(totals.month_production || 0).toLocaleString()}
+                        {(mainTotals.month_production || 0).toLocaleString()}
                       </td>
                       <td style={{ padding: '12px 14px', textAlign: 'right', color: '#ef4444' }}>
-                        {(totals.month_sale || 0).toLocaleString()}
-                      </td>
-                      <td style={{ padding: '12px 14px', textAlign: 'right', color: '#10b981' }}>
-                        {(totals.closing_stock || 0).toLocaleString()}
-                      </td>
-                      <td style={{ padding: '12px 14px', textAlign: 'right', color: '#8b5cf6' }}>
-                        {(totals.rfm_stock || 0).toLocaleString()}
+                        {(mainTotals.month_sale || 0).toLocaleString()}
                       </td>
                       <td style={{
                         padding: '12px 14px',
                         textAlign: 'right',
-                        color: '#1d4ed8',
-                        backgroundColor: darkMode ? '#1e3a8a33' : '#dbeafe',
+                        color: '#047857',
+                        backgroundColor: darkMode ? '#064e3b33' : '#d1fae5',
                         fontSize: '0.88rem',
                       }}>
-                        {(totals.total_stock || 0).toLocaleString()}
+                        {(mainTotals.closing_stock || 0).toLocaleString()}
                       </td>
                     </tr>
                   </tfoot>
                 )}
               </table>
+            </div>
+          )}
+
+          {/* SEPARATED RFM & REJECTED SUMMARY CARD */}
+          {!loading && (
+            <div style={{
+              marginTop: '18px',
+              backgroundColor: theme.bg2,
+              borderRadius: '10px',
+              border: `1px solid ${theme.border}`,
+              overflow: 'hidden',
+              boxShadow: theme.shadow,
+            }}>
+              <div style={{
+                padding: '10px 16px',
+                backgroundColor: '#0f172a',
+                color: '#ffffff',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                letterSpacing: '0.04em',
+              }}>
+                <span>RFM (RETURN FROM MARKET) & REJECTED TUBE STOCK</span>
+                <span style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 500 }}>
+                  Tracked Separately Outside Main Cycle Tube Table
+                </span>
+              </div>
+
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem', textAlign: 'left' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#f8fafc', borderBottom: `1px solid ${theme.border}`, color: '#475569' }}>
+                    <th style={{ padding: '10px 14px', fontWeight: 700 }}>CATEGORY / ITEM</th>
+                    <th style={{ padding: '10px 14px', fontWeight: 700 }}>DESCRIPTION</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700 }}>OPENING</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700 }}>INWARD / PROD</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700 }}>SALES</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 800, backgroundColor: '#f1f5f9' }}>NET BALANCE</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style={{ borderBottom: '1px solid #f1f5f9', backgroundColor: '#ffffff' }}>
+                    <td style={{ padding: '10px 14px', fontWeight: 700, color: '#6d28d9' }}>RFM Cycle Tube</td>
+                    <td style={{ padding: '10px 14px', color: '#64748b' }}>CTBRFM1 + Item-wise RFM Stock</td>
+                    <td style={{ padding: '10px 14px', textAlign: 'right', color: '#334155' }}>{(totals.rfm_opening || 0).toLocaleString()}</td>
+                    <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700, color: '#059669' }}>{(totals.rfm_prod || 0).toLocaleString()}</td>
+                    <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700, color: '#dc2626' }}>{(totals.rfm_sale || 0).toLocaleString()}</td>
+                    <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 900, backgroundColor: '#f5f3ff', color: (totals.rfm_stock || 0) < 0 ? '#dc2626' : '#6d28d9' }}>
+                      {(totals.rfm_stock || 0).toLocaleString()} pcs
+                    </td>
+                  </tr>
+                  <tr style={{ backgroundColor: '#fcfcfd' }}>
+                    <td style={{ padding: '10px 14px', fontWeight: 700, color: '#b45309' }}>Rejected Cycle Tube (CTBRJ1)</td>
+                    <td style={{ padding: '10px 14px', color: '#64748b' }}>DEL. / BIG BOSS Rejected</td>
+                    <td style={{ padding: '10px 14px', textAlign: 'right', color: '#334155' }}>{(totals.rej_opening || 0).toLocaleString()}</td>
+                    <td style={{ padding: '10px 14px', textAlign: 'right', color: '#94a3b8' }}>0</td>
+                    <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700, color: '#dc2626' }}>{(totals.rej_sale || 0).toLocaleString()}</td>
+                    <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 900, backgroundColor: '#fffbeb', color: (totals.rej_closing || 0) < 0 ? '#dc2626' : '#b45309' }}>
+                      {(totals.rej_closing || 0).toLocaleString()} pcs
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              {rawItems.some((it) => (it.rfm_stock || 0) !== 0) && (
+                <div style={{
+                  padding: '10px 16px',
+                  borderTop: `1px solid ${theme.border}`,
+                  backgroundColor: '#faf5ff',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '8px',
+                  alignItems: 'center',
+                  fontSize: '0.72rem',
+                }}>
+                  <span style={{ fontWeight: 800, color: '#6d28d9', marginRight: '4px' }}>Item-wise RFM Breakdown:</span>
+                  {rawItems.filter((it) => (it.rfm_stock || 0) !== 0).map((it) => (
+                    <span
+                      key={it.id}
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: '6px',
+                        backgroundColor: '#ffffff',
+                        border: '1px solid #ddd6fe',
+                        color: '#4c1d95',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {it.size} {it.brand || it.type}: {it.rfm_stock}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
