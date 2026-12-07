@@ -520,6 +520,22 @@ export default function AutoTyreDashboard() {
                       <td style={{ padding: '9px 10px', borderRight: '1px solid #f1f5f9', color: '#94a3b8', fontSize: '0.72rem', fontWeight: 600 }}>
                         {isExp ? '↳' : idx + 1}
                       </td>
+                      <td style={{ padding: '6px 8px', borderRight: '1px solid #f1f5f9', whiteSpace: 'nowrap' }}>
+                        <span style={{
+                          display: 'inline-block',
+                          padding: '2px 8px',
+                          borderRadius: '4px',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          fontFamily: 'monospace',
+                          letterSpacing: '0.04em',
+                          backgroundColor: '#f0f9ff',
+                          color: '#0369a1',
+                          border: '1px solid #bae6fd',
+                        }}>
+                          {isExp ? '-' : (item.sku || '-')}
+                        </span>
+                      </td>
                       <td style={{ padding: '9px 14px', borderRight: '1px solid #f1f5f9', fontWeight: 800, color: '#0f172a' }}>
                         {item.tyre}
                       </td>
