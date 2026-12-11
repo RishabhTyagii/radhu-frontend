@@ -145,9 +145,17 @@ export default function RawMaterialTallyPage() {
   const [toast, setToast] = useState(null);
 
   // Forecast Tab Controls
-  const [forecastFilter, setForecastFilter] = useState('ALL'); // ALL, CRITICAL, LOW, HEALTHY
+  const [forecastFilter, setForecastFilter] = useState('ALL'); // ALL, CRITICAL, LOW, ANOMALY, HEALTHY, OVERSTOCKED, DORMANT
+  const [forecastGroupFilter, setForecastGroupFilter] = useState('ALL');
+  const [forecastSort, setForecastSort] = useState('RISK'); // RISK, DAYS, TREND, VALUATION
   const [forecastViewMode, setForecastViewMode] = useState('CARDS'); // CARDS, TABLE
   const [forecastSearch, setForecastSearch] = useState('');
+
+  // AI Procurement & Risk Strategist State
+  const [aiBrief, setAiBrief] = useState(null);
+  const [loadingAiBrief, setLoadingAiBrief] = useState(false);
+  const [aiQuestion, setAiQuestion] = useState('');
+  const [aiPanelOpen, setAiPanelOpen] = useState(true);
 
   // Ledger Filter
   const [filterMat, setFilterMat] = useState('');
@@ -681,6 +689,28 @@ export default function RawMaterialTallyPage() {
     }
   }, []);
 
+  const handleGenerateAiBrief = async (customPrompt = null, focusMode = 'ALL') => {
+    setLoadingAiBrief(true);
+    setAiPanelOpen(true);
+    try {
+      const q = customPrompt !== null ? customPrompt : aiQuestion;
+      const res = await apiPost('/rawmaterial/forecast/ai-brief/', {
+        question: q,
+        focus: focusMode,
+      });
+      if (res && res.brief) {
+        setAiBrief(res);
+      } else {
+        showToast('error', 'Failed to generate AI risk brief.');
+      }
+    } catch (e) {
+      console.error('AI brief error:', e);
+      showToast('error', 'AI analysis request failed.');
+    } finally {
+      setLoadingAiBrief(false);
+    }
+  };
+
   const fetchPassbook = useCallback(async (matId) => {
     if (!matId) return;
     setLoadingPassbook(true);
@@ -969,37 +999,79 @@ export default function RawMaterialTallyPage() {
     return `Rs ${val.toLocaleString()}`;
   }, [currentStockData]);
 
-  // Total daily factory burn
-  const totalDailyBurn = useMemo(() => {
-    return forecastData.forecast.reduce((acc, f) => acc + (f.daily_velocity || 0), 0);
+  // Total daily factory burn (True Kg & Ltr separated from backend)
+  const totalDailyBurnKg = forecastData.kpis?.total_daily_burn_kg || 0;
+  const totalDailyBurnLtr = forecastData.kpis?.total_daily_burn_ltr || 0;
+
+  // Unique forecast category groups
+  const forecastGroups = useMemo(() => {
+    const set = new Set();
+    (forecastData.forecast || []).forEach((f) => {
+      if (f.group_name) set.add(f.group_name);
+    });
+    return Array.from(set).sort();
   }, [forecastData]);
 
-  // Filtered forecast items
+  // Filtered & sorted forecast items
   const filteredForecast = useMemo(() => {
-    return forecastData.forecast.filter((f) => {
+    const list = (forecastData.forecast || []).filter((f) => {
+      const q = forecastSearch.trim().toLowerCase();
       const matchesSearch =
-        !forecastSearch ||
-        f.material_name.toLowerCase().includes(forecastSearch.toLowerCase()) ||
-        f.group_name.toLowerCase().includes(forecastSearch.toLowerCase());
+        !q ||
+        f.material_name.toLowerCase().includes(q) ||
+        f.group_name.toLowerCase().includes(q) ||
+        (f.risk_reason && f.risk_reason.toLowerCase().includes(q));
 
       if (!matchesSearch) return false;
+      if (forecastGroupFilter !== 'ALL' && f.group_name !== forecastGroupFilter) return false;
 
       if (forecastFilter === 'CRITICAL') {
-        return f.status === 'OUT OF STOCK' || f.status === 'CRITICAL';
+        return f.status === 'OUT OF STOCK' || f.status === 'CRITICAL' || f.status === 'NEGATIVE STOCK';
       }
       if (forecastFilter === 'LOW') {
         return f.status === 'LOW BUFFER';
       }
+      if (forecastFilter === 'ANOMALY') {
+        return Boolean(f.is_negative_anomaly) || f.trend === 'ACCELERATING';
+      }
       if (forecastFilter === 'HEALTHY') {
-        return f.status === 'HEALTHY' || f.status === 'OVERSTOCKED';
+        return f.status === 'HEALTHY';
+      }
+      if (forecastFilter === 'OVERSTOCKED') {
+        return f.status === 'OVERSTOCKED';
+      }
+      if (forecastFilter === 'DORMANT') {
+        return f.status === 'DORMANT';
       }
       return true;
     });
-  }, [forecastData, forecastFilter, forecastSearch]);
+
+    if (forecastSort === 'DAYS') {
+      return [...list].sort((a, b) => (a.days_left ?? 99999) - (b.days_left ?? 99999));
+    }
+    if (forecastSort === 'TREND') {
+      return [...list].sort((a, b) => (b.trend_pct ?? -999) - (a.trend_pct ?? -999));
+    }
+    if (forecastSort === 'VALUATION') {
+      return [...list].sort((a, b) => (b.valuation || 0) - (a.valuation || 0));
+    }
+    return list;
+  }, [forecastData, forecastFilter, forecastGroupFilter, forecastSort, forecastSearch]);
 
   const criticalCount = forecastData.kpis?.critical_count || 0;
   const lowCount = forecastData.kpis?.low_count || 0;
-  const healthyCount = forecastData.forecast.length - criticalCount - lowCount;
+  const healthyCount = forecastData.kpis?.healthy_count ?? 0;
+  const overstockedCount = forecastData.kpis?.overstocked_count || 0;
+  const dormantCount = forecastData.kpis?.dormant_count || 0;
+  const anomalyCount = forecastData.kpis?.anomaly_count || 0;
+  const acceleratingCount = useMemo(
+    () => (forecastData.forecast || []).filter((f) => f.trend === 'ACCELERATING').length,
+    [forecastData]
+  );
+  const topDepletionItem = useMemo(() => {
+    const active = (forecastData.forecast || []).filter((f) => f.status !== 'DORMANT');
+    return active[0] || forecastData.forecast?.[0] || null;
+  }, [forecastData]);
 
   return (
     <>
@@ -1246,18 +1318,20 @@ export default function RawMaterialTallyPage() {
               {totalValuationFormatted}
             </div>
             <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>
-              Factory floor stock across {materials.length} raw materials
+              {(materials.length - dormantCount)} active • {dormantCount} dormant items
             </div>
           </div>
 
           {/* Card 2: Line Stoppage Risk */}
           <div
+            onClick={() => { setTab('forecast'); setForecastFilter('CRITICAL'); }}
             style={{
               background: '#ffffff',
               padding: '18px 22px',
               borderRadius: '14px',
               border: `1px solid ${criticalCount > 0 ? '#fee2e2' : '#e2e8f0'}`,
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+              cursor: 'pointer',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1281,10 +1355,10 @@ export default function RawMaterialTallyPage() {
               </span>
             </div>
             <div style={{ fontSize: '26px', fontWeight: '800', color: criticalCount > 0 ? '#dc2626' : '#0f172a', marginTop: '8px', letterSpacing: '-0.02em' }}>
-              {criticalCount} <span style={{ fontSize: '13px', fontWeight: '500', color: '#64748b' }}>items &lt; 7 days</span>
+              {criticalCount} <span style={{ fontSize: '13px', fontWeight: '500', color: '#64748b' }}>active critical</span>
             </div>
             <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>
-              {lowCount} additional items in low buffer threshold
+              {lowCount} low buffer{anomalyCount > 0 ? ` • ${anomalyCount} ledger anomaly` : ''}
             </div>
           </div>
 
@@ -1300,7 +1374,7 @@ export default function RawMaterialTallyPage() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: '11px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Factory Burn Rate
+                Factory Burn Rate (EWMA)
               </span>
               <span
                 style={{
@@ -1319,26 +1393,28 @@ export default function RawMaterialTallyPage() {
               </span>
             </div>
             <div style={{ fontSize: '26px', fontWeight: '800', color: '#0f172a', marginTop: '8px', letterSpacing: '-0.02em' }}>
-              {totalDailyBurn.toLocaleString(undefined, { maximumFractionDigits: 0 })} <span style={{ fontSize: '13px', fontWeight: '500', color: '#64748b' }}>Kg / Day</span>
+              {totalDailyBurnKg.toLocaleString(undefined, { maximumFractionDigits: 0 })} <span style={{ fontSize: '13px', fontWeight: '500', color: '#64748b' }}>Kg / Day</span>
             </div>
             <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>
-              Compounding & mixing line 30-day velocity
+              +{totalDailyBurnLtr.toLocaleString(undefined, { maximumFractionDigits: 0 })} Ltr/d liquids • {forecastData.kpis?.factory_op_days_30d || 0} op days (30d)
             </div>
           </div>
 
           {/* Card 4: Earliest Run-Out Alert */}
           <div
+            onClick={() => { setTab('forecast'); setForecastFilter('CRITICAL'); }}
             style={{
               background: '#ffffff',
               padding: '18px 22px',
               borderRadius: '14px',
               border: '1px solid #e2e8f0',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+              cursor: 'pointer',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: '11px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Earliest Depletion Item
+                Top Priority Risk
               </span>
               <span
                 style={{
@@ -1356,13 +1432,17 @@ export default function RawMaterialTallyPage() {
                 <i className="fas fa-clock"></i>
               </span>
             </div>
-            {forecastData.forecast[0] ? (
+            {topDepletionItem ? (
               <>
                 <div style={{ fontSize: '18px', fontWeight: '800', color: '#0f172a', marginTop: '8px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {forecastData.forecast[0].material_name}
+                  {topDepletionItem.material_name}
                 </div>
                 <div style={{ fontSize: '12px', fontWeight: '700', color: '#dc2626', marginTop: '4px' }}>
-                  {forecastData.forecast[0].days_left !== null ? `${forecastData.forecast[0].days_left} Days Left` : 'Exhausted'} • Run-out {forecastData.forecast[0].run_out_date}
+                  {topDepletionItem.status === 'NEGATIVE STOCK'
+                    ? `${topDepletionItem.closing_stock} ${topDepletionItem.unit} • Verify GRN`
+                    : topDepletionItem.days_left !== null
+                    ? `${topDepletionItem.days_left}d Left (${topDepletionItem.op_days_left ?? topDepletionItem.days_left} op d) • ${topDepletionItem.run_out_date}`
+                    : `${topDepletionItem.status}`}
                 </div>
               </>
             ) : (
@@ -1424,7 +1504,233 @@ export default function RawMaterialTallyPage() {
 
         {/* ════════════════════════════════════════════════════════════════════ */}
         {tab === 'forecast' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {/* ── Adaptive Risk Intelligence & AI Procurement Strategist Panel ── */}
+            <div
+              style={{
+                background: '#ffffff',
+                borderRadius: '12px',
+                border: '1px solid #cbd5e1',
+                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  padding: '14px 20px',
+                  background: '#f8fafc',
+                  borderBottom: '1px solid #e2e8f0',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '12px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <span
+                    style={{
+                      width: '32px',
+                      height: '32px',
+                      borderRadius: '8px',
+                      background: '#dbeafe',
+                      color: '#1d4ed8',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '14px',
+                    }}
+                  >
+                    <i className="fas fa-brain"></i>
+                  </span>
+                  <div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 800, color: '#0f172a' }}>
+                      Adaptive Risk Intelligence &amp; AI Procurement Strategist
+                    </div>
+                    <div style={{ fontSize: '0.73rem', color: '#64748b', display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '2px' }}>
+                      <span>EWMA (7d/14d/30d/60d) + 95% Statistical Safety Floor</span>
+                      {forecastData.kpis?.anchor_date && (
+                        <span>• Full Sheet Anchor: <strong>{forecastData.kpis.anchor_date}</strong></span>
+                      )}
+                      {forecastData.kpis?.estimated_urgent_po_cost > 0 && (
+                        <span>• Known Urgent PO Est: <strong style={{ color: '#b91c1c' }}>Rs {Number(forecastData.kpis.estimated_urgent_po_cost).toLocaleString()}</strong></span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <button
+                    onClick={() => handleGenerateAiBrief(null, forecastFilter === 'OVERSTOCKED' ? 'OVERSTOCK' : forecastFilter === 'ANOMALY' ? 'ANOMALY' : 'ALL')}
+                    disabled={loadingAiBrief}
+                    style={{
+                      padding: '8px 15px',
+                      borderRadius: '8px',
+                      border: 'none',
+                      background: loadingAiBrief ? '#93c5fd' : '#1d4ed8',
+                      color: '#ffffff',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      cursor: loadingAiBrief ? 'wait' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '7px',
+                    }}
+                  >
+                    <i className={`fas ${loadingAiBrief ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}`}></i>
+                    <span>{loadingAiBrief ? 'Analyzing Factory Stock...' : 'Generate AI Action Plan'}</span>
+                  </button>
+                  <button
+                    onClick={() => setAiPanelOpen((v) => !v)}
+                    style={{
+                      padding: '7px 11px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      background: '#ffffff',
+                      color: '#475569',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {aiPanelOpen ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+              </div>
+
+              {aiPanelOpen && (
+                <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  {/* Instant Live Telemetry Signals */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
+                    {/* Digest Headlines */}
+                    <div style={{ background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0', padding: '12px 14px' }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', textTransform: 'uppercase', marginBottom: '6px' }}>
+                        Live Plant Diagnostics
+                      </div>
+                      <ul style={{ margin: 0, paddingLeft: '16px', fontSize: '0.78rem', color: '#1e293b', lineHeight: 1.55 }}>
+                        {(forecastData.kpis?.ai_summary?.headlines || []).map((h, i) => (
+                          <li key={i}>{h}</li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {/* Negative Anomalies & Batch Risks */}
+                    <div style={{ background: anomalyCount > 0 ? '#fef2f2' : '#f8fafc', borderRadius: '8px', border: `1px solid ${anomalyCount > 0 ? '#fecaca' : '#e2e8f0'}`, padding: '12px 14px' }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 800, color: anomalyCount > 0 ? '#b91c1c' : '#334155', textTransform: 'uppercase', marginBottom: '6px' }}>
+                        Ledger Audits &amp; Demand Surges
+                      </div>
+                      {(forecastData.kpis?.ai_summary?.anomaly_alerts || []).length > 0 ? (
+                        <div style={{ fontSize: '0.76rem', color: '#991b1b', marginBottom: '6px', lineHeight: 1.45 }}>
+                          {forecastData.kpis.ai_summary.anomaly_alerts.map((a, i) => (
+                            <div key={i}>• <strong>Verify GRN:</strong> {a}</div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: '0.76rem', color: '#166534', marginBottom: '6px' }}>No negative stock ledger discrepancies.</div>
+                      )}
+                      {(forecastData.kpis?.ai_summary?.accelerating_watch || []).length > 0 && (
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}>
+                          {forecastData.kpis.ai_summary.accelerating_watch.map((w, i) => (
+                            <span key={i} style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 7px', borderRadius: '6px', background: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa' }}>
+                              {w.material_name} +{Math.round(w.trend_pct)}%
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Interactive Prompt Bar for Gemini AI Agent */}
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <input
+                      type="text"
+                      value={aiQuestion}
+                      onChange={(e) => setAiQuestion(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') handleGenerateAiBrief(); }}
+                      placeholder="Ask AI Strategist (e.g., Aaj ka urgent PO plan do / Overstock mein kitna paisa fasa hai?)"
+                      style={{ ...inputBase, flex: '1 1 280px', padding: '8px 12px', fontSize: '0.8rem', borderColor: '#cbd5e1' }}
+                    />
+                    {[
+                      { label: 'Urgent PO Plan', q: 'Aaj aur is week ke liye urgent Purchase Order plan do with exact quantities.', focus: 'CRITICAL' },
+                      { label: 'Audit Negative Stock', q: 'Jo items negative closing dikha rahe hain aur accelerating burn items ka audit analysis do.', focus: 'ANOMALY' },
+                      { label: 'Overstock Cash Hold', q: 'Overstocked items ka review karke batao kaunse purchases hold karke working capital bachayein.', focus: 'OVERSTOCK' },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        onClick={() => { setAiQuestion(preset.q); handleGenerateAiBrief(preset.q, preset.focus); }}
+                        disabled={loadingAiBrief}
+                        style={{
+                          padding: '6px 10px',
+                          borderRadius: '6px',
+                          border: '1px solid #cbd5e1',
+                          background: '#f8fafc',
+                          color: '#334155',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Rendered Gemini / Algorithmic AI Brief */}
+                  {aiBrief && (
+                    <div
+                      style={{
+                        background: '#f8fafc',
+                        borderRadius: '10px',
+                        border: '1px solid #bfdbfe',
+                        padding: '14px 18px',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', borderBottom: '1px solid #dbeafe', paddingBottom: '6px' }}>
+                        <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#1e40af', textTransform: 'uppercase' }}>
+                          AI Procurement Brief ({aiBrief.model || aiBrief.source})
+                        </span>
+                        <button
+                          onClick={() => setAiBrief(null)}
+                          style={{ border: 'none', background: 'transparent', color: '#64748b', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Clear
+                        </button>
+                      </div>
+                      <div style={{ fontSize: '0.82rem', color: '#1e293b', lineHeight: 1.6 }}>
+                        {aiBrief.brief.split('\n').map((line, idx) => {
+                          const t = line.trim();
+                          if (!t) return <div key={idx} style={{ height: '6px' }} />;
+                          if (t === '---') return <hr key={idx} style={{ border: 'none', borderTop: '1px solid #e2e8f0', margin: '8px 0' }} />;
+                          const renderInlineBold = (txt) =>
+                            txt.split(/(\*\*.*?\*\*)/g).map((part, pi) =>
+                              part.startsWith('**') && part.endsWith('**')
+                                ? <strong key={pi}>{part.slice(2, -2)}</strong>
+                                : part
+                            );
+                          if (t.startsWith('###') || t.startsWith('####')) {
+                            return (
+                              <div key={idx} style={{ fontWeight: 800, fontSize: '0.86rem', color: '#0f172a', marginTop: '8px', marginBottom: '3px' }}>
+                                {renderInlineBold(t.replace(/^#+\s*/, ''))}
+                              </div>
+                            );
+                          }
+                          if (t.startsWith('* ') || t.startsWith('- ')) {
+                            return (
+                              <div key={idx} style={{ paddingLeft: '14px', position: 'relative', marginBottom: '2px' }}>
+                                <span style={{ position: 'absolute', left: '2px' }}>•</span>
+                                {renderInlineBold(t.slice(2))}
+                              </div>
+                            );
+                          }
+                          return <div key={idx}>{renderInlineBold(t)}</div>;
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             {/* Filter Control Bar */}
             <div
               style={{
@@ -1436,28 +1742,31 @@ export default function RawMaterialTallyPage() {
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 flexWrap: 'wrap',
-                gap: '14px',
+                gap: '12px',
                 boxShadow: theme.cardShadow,
               }}
             >
-              {/* Category Filter Pills */}
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {/* Status Filter Pills */}
+              <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
                 {[
-                  { id: 'ALL', label: 'All Raw Materials', count: forecastData.forecast.length, color: theme.text },
-                  { id: 'CRITICAL', label: 'Critical Risk (< 7d)', count: criticalCount, color: theme.redDark, bg: theme.redSoft },
-                  { id: 'LOW', label: 'Low Buffer (7-15d)', count: lowCount, color: theme.amberDark, bg: theme.amberSoft },
-                  { id: 'HEALTHY', label: 'Healthy Supply (> 15d)', count: healthyCount, color: theme.greenDark, bg: theme.greenSoft },
+                  { id: 'ALL', label: 'All Materials', count: (forecastData.forecast || []).length, color: theme.text },
+                  { id: 'CRITICAL', label: 'Critical / Out', count: criticalCount, color: theme.redDark, bg: theme.redSoft },
+                  { id: 'LOW', label: 'Low Buffer', count: lowCount, color: theme.amberDark, bg: theme.amberSoft },
+                  { id: 'ANOMALY', label: 'Audit & Surging', count: anomalyCount + acceleratingCount, color: '#7c2d12', bg: '#ffedd5' },
+                  { id: 'HEALTHY', label: 'Healthy', count: healthyCount, color: theme.greenDark, bg: theme.greenSoft },
+                  { id: 'OVERSTOCKED', label: 'Overstocked', count: overstockedCount, color: theme.primaryDark, bg: theme.primarySoft },
+                  { id: 'DORMANT', label: 'Dormant (90d 0)', count: dormantCount, color: '#475569', bg: '#f1f5f9' },
                 ].map((f) => (
                   <button
                     key={f.id}
                     onClick={() => setForecastFilter(f.id)}
                     style={{
-                      padding: '7px 14px',
+                      padding: '6px 12px',
                       borderRadius: '8px',
                       border: forecastFilter === f.id ? `2px solid ${f.color}` : `1px solid ${theme.border}`,
                       background: forecastFilter === f.id ? (f.bg || '#f1f5f9') : theme.canvas,
                       color: forecastFilter === f.id ? f.color : theme.textSub,
-                      fontSize: '0.8rem',
+                      fontSize: '0.76rem',
                       fontWeight: 800,
                       cursor: 'pointer',
                       display: 'inline-flex',
@@ -1469,10 +1778,10 @@ export default function RawMaterialTallyPage() {
                     <span>{f.label}</span>
                     <span
                       style={{
-                        padding: '1px 7px',
+                        padding: '1px 6px',
                         borderRadius: '10px',
                         background: '#00000010',
-                        fontSize: '0.7rem',
+                        fontSize: '0.68rem',
                       }}
                     >
                       {f.count}
@@ -1481,13 +1790,35 @@ export default function RawMaterialTallyPage() {
                 ))}
               </div>
 
-              {/* Search + View Toggle */}
-              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                <div style={{ width: '240px' }}>
+              {/* Group + Sort + Search + View Toggle */}
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <select
+                  value={forecastGroupFilter}
+                  onChange={(e) => setForecastGroupFilter(e.target.value)}
+                  style={{ ...inputBase, width: 'auto', padding: '6px 10px', fontSize: '0.78rem', fontWeight: 600 }}
+                >
+                  <option value="ALL">All Categories</option>
+                  {forecastGroups.map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+
+                <select
+                  value={forecastSort}
+                  onChange={(e) => setForecastSort(e.target.value)}
+                  style={{ ...inputBase, width: 'auto', padding: '6px 10px', fontSize: '0.78rem', fontWeight: 600 }}
+                >
+                  <option value="RISK">Sort: Urgency Score</option>
+                  <option value="DAYS">Sort: Shortest Runway</option>
+                  <option value="TREND">Sort: 7d Burn Surge %</option>
+                  <option value="VALUATION">Sort: Valuation</option>
+                </select>
+
+                <div style={{ width: '210px' }}>
                   <input
                     type="text"
-                    placeholder="Search material or group..."
-                    style={{ ...inputBase, padding: '7px 12px', fontSize: '0.8rem' }}
+                    placeholder="Search material or diagnosis..."
+                    style={{ ...inputBase, padding: '6px 11px', fontSize: '0.78rem' }}
                     value={forecastSearch}
                     onChange={(e) => setForecastSearch(e.target.value)}
                   />
@@ -1505,10 +1836,10 @@ export default function RawMaterialTallyPage() {
                   <button
                     onClick={() => setForecastViewMode('CARDS')}
                     style={{
-                      padding: '5px 12px',
+                      padding: '5px 11px',
                       borderRadius: '4px',
                       border: 'none',
-                      fontSize: '0.75rem',
+                      fontSize: '0.74rem',
                       fontWeight: 800,
                       cursor: 'pointer',
                       background: forecastViewMode === 'CARDS' ? theme.canvas : 'transparent',
@@ -1521,10 +1852,10 @@ export default function RawMaterialTallyPage() {
                   <button
                     onClick={() => setForecastViewMode('TABLE')}
                     style={{
-                      padding: '5px 12px',
+                      padding: '5px 11px',
                       borderRadius: '4px',
                       border: 'none',
-                      fontSize: '0.75rem',
+                      fontSize: '0.74rem',
                       fontWeight: 800,
                       cursor: 'pointer',
                       background: forecastViewMode === 'TABLE' ? theme.canvas : 'transparent',
@@ -1538,18 +1869,18 @@ export default function RawMaterialTallyPage() {
               </div>
             </div>
 
-            {/* ── View 1: Visual Interactive Cards (10/10 Design) ─────────── */}
+            {/* ── View 1: Adaptive Intelligence Cards ───────────────────────── */}
             {forecastViewMode === 'CARDS' && (
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(365px, 1fr))',
                   gap: '16px',
                 }}
               >
                 {loadingForecast ? (
                   <div style={{ gridColumn: '1 / -1', padding: '60px', textAlign: 'center', color: theme.textFaint }}>
-                    Calculating 30-day velocity telemetry...
+                    Running adaptive multi-horizon burn telemetry...
                   </div>
                 ) : filteredForecast.length === 0 ? (
                   <div style={{ gridColumn: '1 / -1', padding: '60px', textAlign: 'center', color: theme.textFaint, background: theme.canvas, borderRadius: '10px', border: `1px solid ${theme.border}` }}>
@@ -1557,19 +1888,27 @@ export default function RawMaterialTallyPage() {
                   </div>
                 ) : (
                   filteredForecast.map((item) => {
-                    const isCritical = item.status === 'OUT OF STOCK' || item.status === 'CRITICAL';
+                    const isNeg = item.status === 'NEGATIVE STOCK';
+                    const isCritical = item.status === 'OUT OF STOCK' || item.status === 'CRITICAL' || isNeg;
                     const isLow = item.status === 'LOW BUFFER';
                     const isOver = item.status === 'OVERSTOCKED';
+                    const isDormant = item.status === 'DORMANT';
 
-                    // Progress bar calculation (% of minimum safety buffer)
-                    const bufferRatio = item.minimum_stock > 0
-                      ? Math.min(100, Math.max(5, (item.closing_stock / item.minimum_stock) * 50))
-                      : Math.min(100, (item.closing_stock / 1000) * 50);
+                    const safetyTarget = item.dynamic_safety_stock > 0 ? item.dynamic_safety_stock : (item.minimum_stock > 0 ? item.minimum_stock : 0);
+                    const bufferRatio = isDormant
+                      ? 100
+                      : item.closing_stock <= 0
+                      ? 4
+                      : safetyTarget > 0
+                      ? Math.min(100, Math.max(6, (item.closing_stock / (safetyTarget * 2)) * 100))
+                      : 65;
 
                     const cardBorderColor = isCritical
                       ? '#fca5a5'
                       : isLow
                       ? '#fcd34d'
+                      : isOver
+                      ? '#bfdbfe'
                       : theme.border;
 
                     const barColor = isCritical
@@ -1578,7 +1917,19 @@ export default function RawMaterialTallyPage() {
                       ? '#f59e0b'
                       : isOver
                       ? '#3b82f6'
+                      : isDormant
+                      ? '#94a3b8'
                       : '#10b981';
+
+                    const badgeBg = isCritical
+                      ? theme.redSoft
+                      : isLow
+                      ? theme.amberSoft
+                      : isOver
+                      ? theme.primarySoft
+                      : isDormant
+                      ? '#f1f5f9'
+                      : theme.greenSoft;
 
                     return (
                       <div
@@ -1587,124 +1938,162 @@ export default function RawMaterialTallyPage() {
                           background: theme.canvas,
                           borderRadius: '12px',
                           border: `1.5px solid ${cardBorderColor}`,
-                          padding: '18px 20px',
+                          padding: '17px 19px',
                           boxShadow: isCritical ? '0 4px 16px rgba(239, 68, 68, 0.08)' : theme.cardShadow,
                           display: 'flex',
                           flexDirection: 'column',
                           justifyContent: 'space-between',
-                          gap: '14px',
+                          gap: '12px',
                           position: 'relative',
                           overflow: 'hidden',
+                          opacity: isDormant ? 0.84 : 1,
                         }}
                       >
                         {/* Top Accent Strip */}
-                        <div
-                          style={{
-                            position: 'absolute',
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            height: '4px',
-                            background: barColor,
-                          }}
-                        />
+                        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '4px', background: barColor }} />
 
-                        {/* Top: Category + Status Badge */}
+                        {/* Top: Category + Demand Pattern + Risk Score + Status Badge */}
                         <div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: theme.textSub, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                              {item.group_name}
-                            </span>
-                            <span
-                              style={{
-                                padding: '3px 9px',
-                                borderRadius: '12px',
-                                background: isCritical ? theme.redSoft : isLow ? theme.amberSoft : isOver ? theme.primarySoft : theme.greenSoft,
-                                color: item.status_color,
-                                fontSize: '0.68rem',
-                                fontWeight: 800,
-                                letterSpacing: '0.04em',
-                              }}
-                            >
-                              {item.status}
-                            </span>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '6px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <span style={{ fontSize: '0.7rem', fontWeight: 800, color: theme.textSub, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                {item.group_name}
+                              </span>
+                              {item.demand_pattern && (
+                                <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#475569', background: '#f1f5f9', padding: '1px 6px', borderRadius: '4px' }}>
+                                  {item.demand_pattern}
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                              {!isDormant && (
+                                <span style={{ fontSize: '0.65rem', fontWeight: 800, color: '#64748b' }}>
+                                  Score {item.risk_score}
+                                </span>
+                              )}
+                              <span
+                                style={{
+                                  padding: '3px 8px',
+                                  borderRadius: '12px',
+                                  background: badgeBg,
+                                  color: item.status_color,
+                                  fontSize: '0.66rem',
+                                  fontWeight: 800,
+                                  letterSpacing: '0.03em',
+                                }}
+                              >
+                                {item.status}
+                              </span>
+                            </div>
                           </div>
 
-                          <div style={{ fontSize: '1.05rem', fontWeight: 900, color: theme.text, lineHeight: 1.3 }}>
+                          <div style={{ fontSize: '1.02rem', fontWeight: 900, color: theme.text, lineHeight: 1.3 }}>
                             {item.material_name}
                           </div>
                         </div>
 
-                        {/* Middle: Big Stock Numbers & Countdown */}
+                        {/* Middle: Stock vs Runway */}
                         <div
                           style={{
                             display: 'grid',
-                            gridTemplateColumns: '1.2fr 1fr',
+                            gridTemplateColumns: '1.15fr 1fr',
                             gap: '12px',
                             background: '#f8fafc',
                             borderRadius: '8px',
-                            padding: '12px 14px',
+                            padding: '11px 13px',
                             border: `1px solid ${theme.border}`,
                           }}
                         >
                           <div>
-                            <div style={{ fontSize: '0.68rem', fontWeight: 700, color: theme.textSub, textTransform: 'uppercase' }}>
+                            <div style={{ fontSize: '0.66rem', fontWeight: 700, color: theme.textSub, textTransform: 'uppercase' }}>
                               Closing Stock
                             </div>
-                            <div style={{ fontSize: '1.35rem', fontWeight: 900, color: isCritical ? theme.red : theme.text, marginTop: '2px' }}>
-                              {Number(item.closing_stock).toFixed(1)} <span style={{ fontSize: '0.75rem', fontWeight: 600, color: theme.textSub }}>{item.unit}</span>
+                            <div style={{ fontSize: '1.28rem', fontWeight: 900, color: isCritical ? theme.red : theme.text, marginTop: '2px' }}>
+                              {Number(item.closing_stock).toFixed(1)} <span style={{ fontSize: '0.74rem', fontWeight: 600, color: theme.textSub }}>{item.unit}</span>
                             </div>
-                            <div style={{ fontSize: '0.7rem', color: theme.textFaint, marginTop: '2px' }}>
-                              Valuation: Rs {Number(item.valuation).toLocaleString()}
+                            <div style={{ fontSize: '0.69rem', color: theme.textFaint, marginTop: '2px' }}>
+                              {item.closing_kg ? `${Number(item.closing_kg).toLocaleString()} Kg • ` : ''}
+                              {item.valuation > 0 ? `Rs ${Number(item.valuation).toLocaleString()}` : 'No rate entered'}
                             </div>
                           </div>
 
                           <div style={{ borderLeft: `1px solid ${theme.border}`, paddingLeft: '12px' }}>
-                            <div style={{ fontSize: '0.68rem', fontWeight: 700, color: theme.textSub, textTransform: 'uppercase' }}>
-                              Days Remaining
+                            <div style={{ fontSize: '0.66rem', fontWeight: 700, color: theme.textSub, textTransform: 'uppercase' }}>
+                              Est. Runway
                             </div>
                             <div
                               style={{
-                                fontSize: '1.35rem',
+                                fontSize: '1.28rem',
                                 fontWeight: 900,
-                                color: isCritical ? theme.red : isLow ? theme.amber : theme.green,
+                                color: isCritical ? theme.red : isLow ? theme.amber : isDormant ? '#64748b' : theme.green,
                                 marginTop: '2px',
                               }}
                             >
-                              {item.days_left !== null ? `${item.days_left}d` : '365d+'}
+                              {isNeg
+                                ? 'Audit'
+                                : item.days_left !== null
+                                ? `${item.days_left}d`
+                                : isDormant
+                                ? 'Idle'
+                                : '365d+'}
                             </div>
-                            <div style={{ fontSize: '0.7rem', color: theme.textFaint, marginTop: '2px' }}>
-                              Exhaust: {item.run_out_date}
+                            <div style={{ fontSize: '0.69rem', color: theme.textFaint, marginTop: '2px' }}>
+                              {item.batches_remaining !== null
+                                ? `~${item.batches_remaining} batches (${item.op_days_left} op d)`
+                                : item.op_days_left !== null && !isNeg
+                                ? `${item.op_days_left} op d • ${item.run_out_date}`
+                                : item.run_out_date}
                             </div>
                           </div>
                         </div>
 
-                        {/* Visual Depletion Progress Meter */}
+                        {/* Velocity Telemetry & Statistical Safety Meter */}
                         <div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', fontWeight: 700, marginBottom: '5px' }}>
-                            <span style={{ color: theme.textSub }}>Burn Velocity: {item.daily_velocity} {item.unit}/day</span>
-                            <span style={{ color: barColor }}>Min Buffer: {item.minimum_stock} {item.unit}</span>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.71rem', fontWeight: 700, marginBottom: '5px', gap: '6px' }}>
+                            <span style={{ color: theme.textSub }}>
+                              EWMA: <strong style={{ color: theme.text }}>{item.daily_velocity}</strong> {item.unit}/d
+                              {!isDormant && (
+                                <span style={{ color: '#94a3b8', fontWeight: 600 }}> (7d: {item.velocity_7d} | 30d: {item.velocity_30d})</span>
+                              )}
+                            </span>
+                            {item.trend === 'ACCELERATING' && (
+                              <span style={{ fontSize: '0.65rem', fontWeight: 800, color: '#c2410c', background: '#ffedd5', padding: '1px 6px', borderRadius: '6px' }}>
+                                +{Math.round(item.trend_pct)}% SURGE
+                              </span>
+                            )}
+                            {item.trend === 'DECELERATING' && (
+                              <span style={{ fontSize: '0.65rem', fontWeight: 800, color: '#0369a1', background: '#e0f2fe', padding: '1px 6px', borderRadius: '6px' }}>
+                                {Math.round(item.trend_pct)}% SLOW
+                              </span>
+                            )}
                           </div>
-                          <div
-                            style={{
-                              width: '100%',
-                              height: '7px',
-                              borderRadius: '4px',
-                              background: '#e2e8f0',
-                              overflow: 'hidden',
-                            }}
-                          >
-                            <div
-                              style={{
-                                width: `${bufferRatio}%`,
-                                height: '100%',
-                                background: barColor,
-                                borderRadius: '4px',
-                                transition: 'width 0.4s ease',
-                              }}
-                            />
+
+                          <div style={{ width: '100%', height: '6px', borderRadius: '4px', background: '#e2e8f0', overflow: 'hidden' }}>
+                            <div style={{ width: `${bufferRatio}%`, height: '100%', background: barColor, borderRadius: '4px', transition: 'width 0.4s ease' }} />
+                          </div>
+
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.67rem', color: '#64748b', marginTop: '4px' }}>
+                            <span>Safety Floor: <strong>{safetyTarget} {item.unit}</strong> (LT {item.lead_time_days}d)</span>
+                            <span>{item.active_days_30d}/{item.total_op_days_30d} active d • {item.confidence} conf.</span>
                           </div>
                         </div>
+
+                        {/* Root-Cause Diagnostic Explanation */}
+                        {item.risk_reason && (
+                          <div
+                            style={{
+                              fontSize: '0.73rem',
+                              lineHeight: 1.45,
+                              color: isCritical ? '#991b1b' : '#475569',
+                              background: isCritical ? '#fef2f2' : '#f8fafc',
+                              border: `1px solid ${isCritical ? '#fecaca' : '#e2e8f0'}`,
+                              borderRadius: '7px',
+                              padding: '7px 10px',
+                            }}
+                          >
+                            {item.risk_reason}
+                          </div>
+                        )}
 
                         {/* Bottom: Reorder Recommendation + Action Buttons */}
                         <div
@@ -1717,11 +2106,22 @@ export default function RawMaterialTallyPage() {
                           }}
                         >
                           <div>
-                            <div style={{ fontSize: '0.68rem', color: theme.textFaint, fontWeight: 700, textTransform: 'uppercase' }}>
+                            <div style={{ fontSize: '0.66rem', color: theme.textFaint, fontWeight: 700, textTransform: 'uppercase' }}>
                               Recommended PO Qty
                             </div>
-                            <div style={{ fontSize: '0.88rem', fontWeight: 800, color: item.recommended_reorder > 0 ? theme.red : theme.greenDark }}>
-                              {item.recommended_reorder > 0 ? `+${item.recommended_reorder.toLocaleString()} ${item.unit}` : 'Stock Sufficient'}
+                            <div style={{ fontSize: '0.86rem', fontWeight: 800, color: item.recommended_reorder > 0 ? theme.red : isOver ? theme.primaryDark : theme.greenDark }}>
+                              {item.recommended_reorder > 0
+                                ? `+${item.recommended_reorder.toLocaleString()} ${item.unit}`
+                                : isOver
+                                ? 'Hold Purchases (>90d)'
+                                : isDormant
+                                ? 'Zero Demand (90d)'
+                                : 'Stock Sufficient'}
+                              {item.recommended_po_cost > 0 && (
+                                <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#64748b', marginLeft: '6px' }}>
+                                  (~Rs {Number(item.recommended_po_cost).toLocaleString()})
+                                </span>
+                              )}
                             </div>
                           </div>
 
@@ -1731,7 +2131,7 @@ export default function RawMaterialTallyPage() {
                               padding: '7px 14px',
                               background: theme.canvas,
                               color: theme.primaryDark,
-                              border: `1.5px solid #bfdbfe`,
+                              border: '1.5px solid #bfdbfe',
                               borderRadius: '6px',
                               fontSize: '0.75rem',
                               fontWeight: 800,
@@ -1749,21 +2149,22 @@ export default function RawMaterialTallyPage() {
               </div>
             )}
 
-            {/* ── View 2: High-Density Dense Table View ───────────────────── */}
+            {/* ── View 2: High-Density Analytics Table View ───────────────── */}
             {forecastViewMode === 'TABLE' && (
               <div style={{ background: theme.canvas, borderRadius: '10px', border: `1px solid ${theme.border}`, overflow: 'hidden', boxShadow: theme.cardShadow }}>
-                <div style={{ overflowX: 'auto', maxHeight: '70vh' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '1050px' }}>
+                <div style={{ overflowX: 'auto', maxHeight: '72vh' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '1220px' }}>
                     <thead>
                       <tr>
-                        <th style={thStyle}>Material Name</th>
+                        <th style={thStyle}>Material &amp; Diagnosis</th>
                         <th style={thStyle}>Category</th>
-                        <th style={{ ...thStyle, textAlign: 'right' }}>Closing Stock</th>
-                        <th style={{ ...thStyle, textAlign: 'right' }}>Burn Rate (Day)</th>
-                        <th style={{ ...thStyle, textAlign: 'right' }}>Days Left</th>
-                        <th style={{ ...thStyle, width: '150px' }}>Depletion Meter</th>
-                        <th style={thStyle}>Run-Out Date</th>
-                        <th style={{ ...thStyle, textAlign: 'center' }}>Health</th>
+                        <th style={{ ...thStyle, textAlign: 'right' }}>Closing</th>
+                        <th style={{ ...thStyle, textAlign: 'right' }}>EWMA Burn</th>
+                        <th style={{ ...thStyle, textAlign: 'right' }}>7d vs 30d</th>
+                        <th style={{ ...thStyle, textAlign: 'right' }}>Safety Floor</th>
+                        <th style={{ ...thStyle, textAlign: 'right' }}>Runway (Cal / Op)</th>
+                        <th style={{ ...thStyle, width: '130px' }}>Buffer Meter</th>
+                        <th style={{ ...thStyle, textAlign: 'center' }}>Status</th>
                         <th style={{ ...thStyle, textAlign: 'right' }}>Suggested PO</th>
                         <th style={{ ...thStyle, textAlign: 'right' }}>Valuation</th>
                         <th style={{ ...thStyle, textAlign: 'center' }}>Statement</th>
@@ -1771,48 +2172,70 @@ export default function RawMaterialTallyPage() {
                     </thead>
                     <tbody>
                       {filteredForecast.map((f, idx) => {
-                        const isCrit = f.status === 'OUT OF STOCK' || f.status === 'CRITICAL';
+                        const isNeg = f.status === 'NEGATIVE STOCK';
+                        const isCrit = f.status === 'OUT OF STOCK' || f.status === 'CRITICAL' || isNeg;
                         const isLow = f.status === 'LOW BUFFER';
-                        const barColor = isCrit ? '#ef4444' : isLow ? '#f59e0b' : '#10b981';
-                        const ratio = f.minimum_stock > 0
-                          ? Math.min(100, Math.max(5, (f.closing_stock / f.minimum_stock) * 50))
-                          : 50;
+                        const isDormant = f.status === 'DORMANT';
+                        const isOver = f.status === 'OVERSTOCKED';
+                        const barColor = isCrit ? '#ef4444' : isLow ? '#f59e0b' : isOver ? '#3b82f6' : isDormant ? '#94a3b8' : '#10b981';
+                        const saf = f.dynamic_safety_stock > 0 ? f.dynamic_safety_stock : (f.minimum_stock > 0 ? f.minimum_stock : 0);
+                        const ratio = isDormant ? 100 : f.closing_stock <= 0 ? 4 : saf > 0 ? Math.min(100, Math.max(6, (f.closing_stock / (saf * 2)) * 100)) : 65;
 
                         return (
                           <tr key={f.material_id} style={{ background: idx % 2 === 0 ? theme.canvas : '#fafbfc' }}>
-                            <td style={{ ...tdStyle, fontWeight: 700, color: theme.text }}>{f.material_name}</td>
-                            <td style={{ ...tdStyle, color: theme.textSub, fontSize: '0.78rem' }}>{f.group_name}</td>
-                            <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 800, color: isCrit ? theme.red : theme.text }}>
-                              {Number(f.closing_stock).toFixed(1)} {f.unit}
+                            <td style={{ ...tdStyle, whiteSpace: 'normal', maxWidth: '290px' }}>
+                              <div style={{ fontWeight: 700, color: theme.text }}>{f.material_name}</div>
+                              <div style={{ fontSize: '0.7rem', color: isCrit ? '#b91c1c' : theme.textSub, marginTop: '2px', lineHeight: 1.35 }}>
+                                {f.risk_reason}
+                              </div>
                             </td>
-                            <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700, color: theme.red }}>
-                              {f.daily_velocity} {f.unit}
+                            <td style={{ ...tdStyle, color: theme.textSub, fontSize: '0.76rem' }}>
+                              <div>{f.group_name}</div>
+                              <div style={{ fontSize: '0.66rem', color: '#94a3b8' }}>{f.demand_pattern}</div>
+                            </td>
+                            <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 800, color: isCrit ? theme.red : theme.text }}>
+                              <div>{Number(f.closing_stock).toFixed(1)} {f.unit}</div>
+                              {f.closing_kg && <div style={{ fontSize: '0.67rem', color: '#94a3b8', fontWeight: 600 }}>{Number(f.closing_kg).toLocaleString()} Kg</div>}
+                            </td>
+                            <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700, color: isDormant ? '#94a3b8' : theme.text }}>
+                              {f.daily_velocity} {f.unit}/d
+                            </td>
+                            <td style={{ ...tdStyle, textAlign: 'right', fontSize: '0.74rem' }}>
+                              <div>{f.velocity_7d} vs {f.velocity_30d}</div>
+                              {f.trend === 'ACCELERATING' && (
+                                <span style={{ color: '#c2410c', fontWeight: 800, fontSize: '0.68rem' }}>+{Math.round(f.trend_pct)}% Surge</span>
+                              )}
+                            </td>
+                            <td style={{ ...tdStyle, textAlign: 'right', fontSize: '0.78rem', color: theme.textSub }}>
+                              {saf} {f.unit}
                             </td>
                             <td
                               style={{
                                 ...tdStyle,
                                 textAlign: 'right',
                                 fontWeight: 900,
-                                fontSize: '0.92rem',
-                                color: f.days_left !== null && f.days_left <= 7 ? theme.red : f.days_left <= 15 ? theme.amber : theme.green,
+                                fontSize: '0.86rem',
+                                color: isCrit ? theme.red : isLow ? theme.amber : isDormant ? '#94a3b8' : theme.green,
                               }}
                             >
-                              {f.days_left !== null ? `${f.days_left}d` : '365d+'}
+                              <div>{isNeg ? 'Audit' : f.days_left !== null ? `${f.days_left}d` : isDormant ? 'Idle' : '365d+'}</div>
+                              <div style={{ fontSize: '0.67rem', color: '#64748b', fontWeight: 600 }}>
+                                {f.op_days_left !== null && !isNeg ? `${f.op_days_left} op d` : f.run_out_date}
+                              </div>
                             </td>
                             <td style={tdStyle}>
                               <div style={{ width: '100%', height: '6px', borderRadius: '3px', background: '#e2e8f0', overflow: 'hidden' }}>
                                 <div style={{ width: `${ratio}%`, height: '100%', background: barColor }} />
                               </div>
                             </td>
-                            <td style={{ ...tdStyle, fontSize: '0.8rem', color: theme.textSub }}>{f.run_out_date}</td>
                             <td style={{ ...tdStyle, textAlign: 'center' }}>
                               <span
                                 style={{
                                   padding: '2px 8px',
                                   borderRadius: '10px',
-                                  fontSize: '0.68rem',
+                                  fontSize: '0.66rem',
                                   fontWeight: 800,
-                                  background: isCrit ? theme.redSoft : isLow ? theme.amberSoft : theme.greenSoft,
+                                  background: isCrit ? theme.redSoft : isLow ? theme.amberSoft : isOver ? theme.primarySoft : isDormant ? '#f1f5f9' : theme.greenSoft,
                                   color: f.status_color,
                                 }}
                               >
@@ -1820,7 +2243,7 @@ export default function RawMaterialTallyPage() {
                               </span>
                             </td>
                             <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 800, color: f.recommended_reorder > 0 ? theme.red : theme.textFaint }}>
-                              {f.recommended_reorder > 0 ? `+${f.recommended_reorder.toLocaleString()} ${f.unit}` : 'OK'}
+                              {f.recommended_reorder > 0 ? `+${f.recommended_reorder.toLocaleString()} ${f.unit}` : isOver ? 'Hold' : 'OK'}
                             </td>
                             <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700, color: theme.greenDark }}>
                               Rs {Number(f.valuation).toLocaleString()}
