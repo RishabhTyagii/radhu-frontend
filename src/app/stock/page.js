@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Navbar from '@/components/Navbar';
 import { apiGet } from '@/lib/api';
 
@@ -14,6 +14,7 @@ export default function AutoTyreDashboard() {
   const [endDate, setEndDate] = useState('');
   const [isCustomRange, setIsCustomRange] = useState(false);
   const [showNavbar, setShowNavbar] = useState(false);
+  const skipMonthFetchRef = useRef(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -23,6 +24,10 @@ export default function AutoTyreDashboard() {
   }, [search]);
 
   useEffect(() => {
+    if (skipMonthFetchRef.current) {
+      skipMonthFetchRef.current = false;
+      return;
+    }
     if (!isCustomRange) {
       fetchDashboard({ month: selectedMonth });
     }
@@ -42,6 +47,7 @@ export default function AutoTyreDashboard() {
     if (result) {
       setData(result);
       if (!selectedMonth && result.selected_month && result.selected_month !== 'custom') {
+        skipMonthFetchRef.current = true;
         setSelectedMonth(result.selected_month);
       }
       if (result.start_date && result.end_date) {
@@ -311,7 +317,7 @@ export default function AutoTyreDashboard() {
               {monthSalesTotal.toLocaleString()} <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#94a3b8' }}>pcs</span>
             </div>
             <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '4px' }}>
-              A: {filteredTotals.month_sale_first || 0} | B: {filteredTotals.month_sale_second || 0}
+              A: {(filteredTotals.month_sale_first || 0).toLocaleString()} | B: {(filteredTotals.month_sale_second || 0).toLocaleString()} | C: {(filteredTotals.month_sale_third || 0).toLocaleString()}
             </div>
           </div>
 
@@ -326,7 +332,7 @@ export default function AutoTyreDashboard() {
               {(stats.today_dispatch || 0).toLocaleString()} <span style={{ fontSize: '0.78rem', color: '#2563eb', fontWeight: 800 }}>Disp</span>
             </div>
             <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '4px' }}>
-              Daily floor output
+              {stats.latest_dispatch_date ? `Latest Dispatch: ${stats.latest_dispatch_date}` : 'Daily floor output'}
             </div>
           </div>
         </div>

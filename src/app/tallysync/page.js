@@ -24,8 +24,8 @@ export default function TallySalesSummary() {
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Theme state: 'dark' or 'light'
-  const [theme, setTheme] = useState('dark');
+  // Theme state: Light mode default per ERP architecture
+  const [theme, setTheme] = useState('light');
   const [isLedgerDropdownOpen, setIsLedgerDropdownOpen] = useState(false);
 
   // Load saved theme preference on mount

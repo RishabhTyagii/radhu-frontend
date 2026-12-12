@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Navbar from '@/components/Navbar';
 import { apiGet } from '@/lib/api';
 
@@ -14,6 +14,7 @@ export default function CycleTyresDashboard() {
   const [endDate, setEndDate] = useState('');
   const [isCustomRange, setIsCustomRange] = useState(false);
   const [windowWidth, setWindowWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1024);
+  const skipMonthFetchRef = useRef(false);
 
   useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);
@@ -29,6 +30,10 @@ export default function CycleTyresDashboard() {
   }, [search]);
 
   useEffect(() => {
+    if (skipMonthFetchRef.current) {
+      skipMonthFetchRef.current = false;
+      return;
+    }
     if (!isCustomRange) {
       fetchDashboard({ month: selectedMonth });
     }
@@ -48,6 +53,7 @@ export default function CycleTyresDashboard() {
     if (result) {
       setData(result);
       if (!selectedMonth && result.selected_month && result.selected_month !== 'custom') {
+        skipMonthFetchRef.current = true;
         setSelectedMonth(result.selected_month);
       }
       if (result.start_date && result.end_date) {
