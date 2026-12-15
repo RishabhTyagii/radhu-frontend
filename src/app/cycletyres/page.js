@@ -2,11 +2,12 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import Navbar from '@/components/Navbar';
-import { apiGet } from '@/lib/api';
+import { apiGet, apiFetch } from '@/lib/api';
 
 export default function CycleTyresDashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [downloadingStock, setDownloadingStock] = useState(false);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedMonth, setSelectedMonth] = useState('');
@@ -193,6 +194,43 @@ export default function CycleTyresDashboard() {
     document.body.removeChild(link);
   };
 
+  const handleDownloadDailyStock = async () => {
+    if (downloadingStock) return;
+    setDownloadingStock(true);
+    try {
+      const params = [];
+      if (isCustomRange && startDate && endDate) {
+        params.push(`start_date=${encodeURIComponent(startDate)}`);
+        params.push(`end_date=${encodeURIComponent(endDate)}`);
+      } else if (selectedMonth) {
+        params.push(`month=${encodeURIComponent(selectedMonth)}`);
+      }
+      const query = params.length ? `?${params.join('&')}` : '';
+      const res = await apiFetch(`/cycletyres/export-daily-stock/${query}`);
+      if (!res || !res.ok) {
+        alert('Daily Stock Excel download failed. Please try again.');
+        return;
+      }
+      const blob = await res.blob();
+      const disp = res.headers.get('Content-Disposition') || '';
+      const match = disp.match(/filename="?([^"]+)"?/i);
+      const filename = match?.[1] || `Cycle_Tyre_Daily_Stock_${selectedMonth || new Date().toISOString().slice(0, 10)}.xlsx`;
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = downloadUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(downloadUrl);
+    } catch (err) {
+      console.error('Daily stock download error:', err);
+      alert('Download failed. Please try again.');
+    } finally {
+      setDownloadingStock(false);
+    }
+  };
+
   const isMobile = windowWidth < 768;
 
   const netCBalance = totals.c_closing ?? ((totals.c_opening ?? 0) + (totals.month_prod_rejected ?? 0) - (totals.month_sale_rejected ?? 0));
@@ -218,7 +256,31 @@ export default function CycleTyresDashboard() {
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              onClick={handleDownloadDailyStock}
+              disabled={downloadingStock}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 16px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: downloadingStock ? '#6ee7b7' : '#059669',
+                color: '#ffffff',
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                cursor: downloadingStock ? 'wait' : 'pointer',
+                boxShadow: '0 2px 4px rgba(5,150,105,0.2)',
+                transition: 'all 0.15s ease',
+              }}
+              onMouseEnter={(e) => { if (!downloadingStock) e.currentTarget.style.backgroundColor = '#047857'; }}
+              onMouseLeave={(e) => { if (!downloadingStock) e.currentTarget.style.backgroundColor = '#059669'; }}
+            >
+              <i className={`fas ${downloadingStock ? 'fa-spinner fa-spin' : 'fa-file-excel'}`} />
+              {downloadingStock ? 'Preparing Excel...' : 'Download Daily Stock'}
+            </button>
             <button
               onClick={handleExportExcel}
               style={{
