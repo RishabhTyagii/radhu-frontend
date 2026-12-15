@@ -146,6 +146,8 @@ export default function CycleTyresSummary() {
     const columns = [
       { header: 'Date', key: 'date', align: 'center', width: 14 },
       { header: 'Curing PCS', key: 'production_pcs', isInt: true, align: 'right', width: 14 },
+      { header: '1st Grade PCS', key: 'first_grade_pcs', isInt: true, align: 'right', width: 14 },
+      { header: '1st Grade %', key: 'first_grade_pct', isFloat: true, align: 'right', width: 13 },
       { header: 'Packing PCS', key: 'packing_pcs', isInt: true, align: 'right', width: 14 },
       { header: 'Theo KG', key: 'theoretical_kg', isFloat: true, align: 'right', width: 14 },
       { header: 'Parchi KG', key: 'parchi_kg', isFloat: true, align: 'right', width: 14 },
@@ -157,10 +159,14 @@ export default function CycleTyresSummary() {
       { header: 'Calander Bias Cutt', key: 'calander_bias_cutt', isFloat: true, align: 'right', width: 18 },
       { header: 'Packing Wastage', key: 'packing_wastage', isFloat: true, align: 'right', width: 16 },
       { header: 'Tar (KG)', key: 'tar', isFloat: true, align: 'right', width: 14 },
+      { header: 'Total Waste (KG)', key: 'total_wastage_kg', isFloat: true, align: 'right', width: 16 },
+      { header: 'Wastage %', key: 'wastage_pct', isFloat: true, align: 'right', width: 13 },
     ];
 
     const dataRows = exportSortedRows.map(r => {
       const prodPcs = parseInt(r.production_pcs || 0);
+      const firstPcs = parseInt(r.first_grade_pcs || 0);
+      const firstPct = prodPcs > 0 ? Math.round((firstPcs * 100 / prodPcs) * 100) / 100 : 0;
       const packingPcs = parseInt(editMap[r.date]?.packing_pcs ?? r.packing_pcs ?? 0);
       const theoKg = parseFloat(r.theoretical_kg || 0);
       const parchiKg = parseFloat(editMap[r.date]?.parchi_kg ?? r.parchi_kg ?? 0);
@@ -172,10 +178,14 @@ export default function CycleTyresSummary() {
       const calander = parseFloat(editMap[r.date]?.calander_bias_cutt ?? r.calander_bias_cutt ?? 0);
       const packWaste = parseFloat(editMap[r.date]?.packing_wastage ?? r.packing_wastage ?? 0);
       const tar = parseFloat(editMap[r.date]?.tar ?? r.tar ?? 0);
+      const totalWaste = Math.round((chakka + calander + packWaste + tar) * 100) / 100;
+      const wastePct = mixingActual > 0 ? Math.round((totalWaste * 100 / mixingActual) * 100) / 100 : 0;
 
       return {
         date: r.date,
         production_pcs: prodPcs,
+        first_grade_pcs: firstPcs,
+        first_grade_pct: firstPct,
         packing_pcs: packingPcs,
         theoretical_kg: theoKg,
         parchi_kg: parchiKg,
@@ -187,23 +197,33 @@ export default function CycleTyresSummary() {
         calander_bias_cutt: calander,
         packing_wastage: packWaste,
         tar: tar,
+        total_wastage_kg: totalWaste,
+        wastage_pct: wastePct,
       };
     });
 
+    const totProd = dataRows.reduce((s, r) => s + r.production_pcs, 0);
+    const totFirst = dataRows.reduce((s, r) => s + r.first_grade_pcs, 0);
+    const totMix = Math.round(dataRows.reduce((s, r) => s + r.mixing_actual_compound, 0) * 100) / 100;
+    const totWaste = Math.round(dataRows.reduce((s, r) => s + r.total_wastage_kg, 0) * 100) / 100;
     const totalsObj = {
       date: 'TOTALS',
-      production_pcs: dataRows.reduce((s, r) => s + r.production_pcs, 0),
+      production_pcs: totProd,
+      first_grade_pcs: totFirst,
+      first_grade_pct: totProd > 0 ? Math.round((totFirst * 100 / totProd) * 100) / 100 : 0,
       packing_pcs: dataRows.reduce((s, r) => s + r.packing_pcs, 0),
       theoretical_kg: Math.round(dataRows.reduce((s, r) => s + r.theoretical_kg, 0) * 100) / 100,
       parchi_kg: Math.round(dataRows.reduce((s, r) => s + r.parchi_kg, 0) * 100) / 100,
       difference: Math.round(dataRows.reduce((s, r) => s + r.difference, 0) * 100) / 100,
       theoretical_compound: Math.round(dataRows.reduce((s, r) => s + r.theoretical_compound, 0) * 100) / 100,
-      mixing_actual_compound: Math.round(dataRows.reduce((s, r) => s + r.mixing_actual_compound, 0) * 100) / 100,
+      mixing_actual_compound: totMix,
       variance: Math.round(dataRows.reduce((s, r) => s + r.variance, 0) * 100) / 100,
       chakka: Math.round(dataRows.reduce((s, r) => s + r.chakka, 0) * 100) / 100,
       calander_bias_cutt: Math.round(dataRows.reduce((s, r) => s + r.calander_bias_cutt, 0) * 100) / 100,
       packing_wastage: Math.round(dataRows.reduce((s, r) => s + r.packing_wastage, 0) * 100) / 100,
       tar: Math.round(dataRows.reduce((s, r) => s + r.tar, 0) * 100) / 100,
+      total_wastage_kg: totWaste,
+      wastage_pct: totMix > 0 ? Math.round((totWaste * 100 / totMix) * 100) / 100 : 0,
     };
 
     await exportStyledExcel({
@@ -275,13 +295,13 @@ export default function CycleTyresSummary() {
   // ── Stats cards ──
   const stats = [
     { label: 'Curing PCS', value: totals.production_pcs || 0, icon: '🔥', color: '#6d28d9', bg: '#f5f3ff', border: '#ddd6fe' },
+    { label: '1st Grade %', value: `${parseFloat(totals.first_grade_pct || 0).toFixed(2)}%`, icon: '🏅', color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' },
     { label: 'Packing PCS', value: totals.packing_pcs || 0, icon: '📦', color: '#0369a1', bg: '#f0f9ff', border: '#bae6fd' },
     { label: 'Theo KG', value: parseFloat(totals.theoretical_kg || 0).toFixed(1), icon: '⚖️', color: '#0f766e', bg: '#f0fdf4', border: '#bbf7d0' },
     { label: 'Parchi KG', value: parseFloat(totals.parchi_kg || 0).toFixed(1), icon: '📋', color: '#b45309', bg: '#fffbeb', border: '#fef3c7' },
-    { label: 'KG Diff', value: parseFloat(totals.difference || 0).toFixed(1), icon: '📐', color: '#b91c1c', bg: '#fef2f2', border: '#fecaca' },
+    { label: 'Mix Compound', value: parseFloat(totals.mixing_actual_compound || 0).toFixed(1), icon: '⚗️', color: '#7e22ce', bg: '#faf5ff', border: '#e9d5ff' },
+    { label: 'Wastage %', value: `${parseFloat(totals.wastage_pct || 0).toFixed(2)}%`, icon: '♻️', color: '#b91c1c', bg: '#fef2f2', border: '#fecaca' },
     { label: 'Variance', value: parseFloat(totals.variance || 0).toFixed(1), icon: '📉', color: '#be185d', bg: '#fdf2f8', border: '#fbcfe8' },
-    { label: 'Chakka', value: parseFloat(totals.chakka || 0).toFixed(1), icon: '🔩', color: '#334155', bg: '#f8fafc', border: '#e2e8f0' },
-    { label: 'Tar', value: parseFloat(totals.tar || 0).toFixed(1), icon: '🛢️', color: '#44403c', bg: '#fafaf9', border: '#e7e5e4' },
   ];
 
   return (
@@ -559,6 +579,8 @@ export default function CycleTyresSummary() {
                     {[
                       [`DATE ${sortOrder === 'asc' ? '▲' : '▼'}`, '#0f172a', true, true],
                       ['CURING PCS', '#5b21b6', false],
+                      ['1ST GRADE', '#059669', false],
+                      ['1ST GRADE %', '#047857', false],
                       ['PACKING PCS ✏️', '#0369a1', false],
                       ['THEO KG', '#047857', false],
                       ['PARCHI KG ✏️', '#b45309', false],
@@ -570,6 +592,8 @@ export default function CycleTyresSummary() {
                       ['CALANDER ✏️', '#334155', false],
                       ['PACK WASTE ✏️', '#334155', false],
                       ['TAR ✏️', '#334155', false],
+                      ['TOTAL WASTE', '#0f172a', false],
+                      ['WASTE %', '#b91c1c', false],
                       ['', '#64748b', false],
                     ].map(([label, color, left, isDate], i) => (
                       <th
@@ -598,7 +622,7 @@ export default function CycleTyresSummary() {
                 <tbody>
                   {sortedRows.length === 0 && (
                     <tr>
-                      <td colSpan={14} style={{ textAlign: 'center', padding: 50, color: '#64748b', background: '#ffffff' }}>
+                      <td colSpan={18} style={{ textAlign: 'center', padding: 50, color: '#64748b', background: '#ffffff' }}>
                         Is date range mein koi data nahi mila.
                       </td>
                     </tr>
@@ -608,6 +632,9 @@ export default function CycleTyresSummary() {
                     const isSaving = saving === r.date;
                     const diff = parseFloat(r.difference || 0);
                     const variance = parseFloat(r.variance || 0);
+                    const firstPct = parseFloat(r.first_grade_pct || 0);
+                    const wastePct = parseFloat(r.wastage_pct || 0);
+                    const totalWaste = parseFloat(r.total_wastage_kg || 0);
 
                     return (
                       <tr key={r.date}
@@ -628,6 +655,16 @@ export default function CycleTyresSummary() {
                         {/* CURING PCS — read only */}
                         <td style={{ textAlign: 'right', padding: '10px', fontWeight: 800, color: '#6d28d9', fontSize: '0.9rem' }}>
                           {r.production_pcs > 0 ? r.production_pcs : <span style={{ color: '#cbd5e1' }}>—</span>}
+                        </td>
+
+                        {/* 1ST GRADE PCS */}
+                        <td style={{ textAlign: 'right', padding: '10px', fontWeight: 700, color: '#059669', fontSize: '0.88rem' }}>
+                          {r.first_grade_pcs > 0 ? r.first_grade_pcs : <span style={{ color: '#cbd5e1' }}>—</span>}
+                        </td>
+
+                        {/* 1ST GRADE % */}
+                        <td style={{ textAlign: 'right', padding: '10px', fontWeight: 800, fontSize: '0.84rem', color: firstPct >= 98 ? '#059669' : firstPct >= 95 ? '#d97706' : '#dc2626' }}>
+                          {r.production_pcs > 0 ? `${firstPct.toFixed(2)}%` : <span style={{ color: '#cbd5e1' }}>—</span>}
                         </td>
 
                         {/* PACKING PCS — EDITABLE */}
@@ -672,6 +709,16 @@ export default function CycleTyresSummary() {
                         {/* TAR editable */}
                         <Cell value={g(r.date, 'tar')} onSave={v => saveField(r.date, 'tar', v)} color="#334155" />
 
+                        {/* TOTAL WASTE */}
+                        <td style={{ textAlign: 'right', padding: '10px', color: '#0f172a', fontWeight: 700 }}>
+                          {totalWaste > 0 ? totalWaste.toFixed(2) : <span style={{ color: '#cbd5e1' }}>—</span>}
+                        </td>
+
+                        {/* WASTE % */}
+                        <td style={{ textAlign: 'right', padding: '10px', color: wastePct > 3 ? '#dc2626' : '#475569', fontWeight: 700 }}>
+                          {totalWaste > 0 && parseFloat(r.mixing_actual_compound || 0) > 0 ? `${wastePct.toFixed(2)}%` : <span style={{ color: '#cbd5e1' }}>—</span>}
+                        </td>
+
                         {/* Status */}
                         <td style={{ textAlign: 'center', padding: '10px 8px' }}>
                           {isSaving
@@ -689,6 +736,8 @@ export default function CycleTyresSummary() {
                     <tr style={{ background: '#f1f5f9', borderTop: '2px solid #cbd5e1' }}>
                       <td style={{ padding: '12px 16px', fontWeight: 800, color: '#0f172a', fontSize: '0.85rem', position: 'sticky', left: 0, background: '#f1f5f9', zIndex: 10, borderRight: '1px solid #cbd5e1' }}>TOTALS</td>
                       <td style={{ textAlign: 'right', padding: '10px', fontWeight: 800, color: '#6d28d9' }}>{totals.production_pcs || 0}</td>
+                      <td style={{ textAlign: 'right', padding: '10px', fontWeight: 800, color: '#059669' }}>{totals.first_grade_pcs || 0}</td>
+                      <td style={{ textAlign: 'right', padding: '10px', fontWeight: 800, color: '#047857' }}>{parseFloat(totals.first_grade_pct || 0).toFixed(2)}%</td>
                       <td style={{ textAlign: 'right', padding: '10px', fontWeight: 800, color: '#0284c7' }}>{totals.packing_pcs || 0}</td>
                       <td style={{ textAlign: 'right', padding: '10px', fontWeight: 700, color: '#047857' }}>{parseFloat(totals.theoretical_kg || 0).toFixed(2)}</td>
                       <td style={{ textAlign: 'right', padding: '10px', fontWeight: 700, color: '#b45309' }}>{parseFloat(totals.parchi_kg || 0).toFixed(2)}</td>
@@ -700,6 +749,8 @@ export default function CycleTyresSummary() {
                       <td style={{ textAlign: 'right', padding: '10px', color: '#334155', fontWeight: 700 }}>{parseFloat(totals.calander_bias_cutt || 0).toFixed(2)}</td>
                       <td style={{ textAlign: 'right', padding: '10px', color: '#334155', fontWeight: 700 }}>{parseFloat(totals.packing_wastage || 0).toFixed(2)}</td>
                       <td style={{ textAlign: 'right', padding: '10px', color: '#334155', fontWeight: 700 }}>{parseFloat(totals.tar || 0).toFixed(2)}</td>
+                      <td style={{ textAlign: 'right', padding: '10px', color: '#0f172a', fontWeight: 800 }}>{parseFloat(totals.total_wastage_kg || 0).toFixed(2)}</td>
+                      <td style={{ textAlign: 'right', padding: '10px', color: '#b91c1c', fontWeight: 800 }}>{parseFloat(totals.wastage_pct || 0).toFixed(2)}%</td>
                       <td></td>
                     </tr>
                   </tfoot>

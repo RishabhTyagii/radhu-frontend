@@ -133,6 +133,8 @@ export default function AutoTyresSummary() {
     const columns = [
       { header: 'Date', key: 'date', align: 'center', width: 14 },
       { header: 'Curing PCS', key: 'curing', isInt: true, align: 'right', width: 14 },
+      { header: '1st Grade PCS', key: 'first_grade_pcs', isInt: true, align: 'right', width: 14 },
+      { header: '1st Grade %', key: 'first_grade_pct', isFloat: true, align: 'right', width: 13 },
       { header: 'Packing PCS', key: 'packing', isInt: true, align: 'right', width: 14 },
       { header: 'Theo KG', key: 'theoretical_kg', isFloat: true, align: 'right', width: 14 },
       { header: 'Parchi KG', key: 'parchi_kg', isFloat: true, align: 'right', width: 14 },
@@ -141,24 +143,36 @@ export default function AutoTyresSummary() {
       { header: 'Actual Compound (KG)', key: 'mixing_actual_compound', isFloat: true, align: 'right', width: 22 },
       { header: 'Variance', key: 'variance', isFloat: true, align: 'right', width: 14 },
       { header: 'Wastage (KG)', key: 'wastage', isFloat: true, align: 'right', width: 16 },
+      { header: 'Wastage %', key: 'wastage_pct', isFloat: true, align: 'right', width: 13 },
     ];
 
-    const dataRows = sortedRows.map(r => ({
-      date: r.date,
-      curing: parseInt(r.curing || 0),
-      packing: parseInt(r.packing || 0),
-      theoretical_kg: parseFloat(r.theoretical_kg || 0),
-      parchi_kg: parseFloat(editMap[r.date]?.parchi_kg ?? r.parchi_kg ?? 0),
-      difference: parseFloat(r.difference || 0),
-      theoretical_compound: parseFloat(r.theoretical_compound || 0),
-      mixing_actual_compound: parseFloat(editMap[r.date]?.mixing_actual_compound ?? r.mixing_actual_compound ?? 0),
-      variance: parseFloat(r.variance || 0),
-      wastage: parseFloat(editMap[r.date]?.wastage ?? r.wastage ?? 0),
-    }));
+    const dataRows = sortedRows.map(r => {
+      const curing = parseInt(r.curing || 0);
+      const firstPcs = parseInt(r.first_grade_pcs || r.packing || 0);
+      const mixAct = parseFloat(editMap[r.date]?.mixing_actual_compound ?? r.mixing_actual_compound ?? 0);
+      const waste = parseFloat(editMap[r.date]?.wastage ?? r.wastage ?? 0);
+      return {
+        date: r.date,
+        curing,
+        first_grade_pcs: firstPcs,
+        first_grade_pct: curing > 0 ? Math.round((firstPcs * 100 / curing) * 100) / 100 : 0,
+        packing: parseInt(r.packing || 0),
+        theoretical_kg: parseFloat(r.theoretical_kg || 0),
+        parchi_kg: parseFloat(editMap[r.date]?.parchi_kg ?? r.parchi_kg ?? 0),
+        difference: parseFloat(r.difference || 0),
+        theoretical_compound: parseFloat(r.theoretical_compound || 0),
+        mixing_actual_compound: mixAct,
+        variance: parseFloat(r.variance || 0),
+        wastage: waste,
+        wastage_pct: mixAct > 0 ? Math.round((waste * 100 / mixAct) * 100) / 100 : 0,
+      };
+    });
 
     const totalsObj = {
       date: 'TOTALS',
       curing: parseInt(totals.curing || 0),
+      first_grade_pcs: parseInt(totals.first_grade_pcs || 0),
+      first_grade_pct: parseFloat(totals.first_grade_pct || 0),
       packing: parseInt(totals.packing || 0),
       theoretical_kg: parseFloat(totals.theoretical_kg || 0),
       parchi_kg: parseFloat(totals.parchi_kg || 0),
@@ -167,6 +181,7 @@ export default function AutoTyresSummary() {
       mixing_actual_compound: parseFloat(totals.mixing_actual_compound || 0),
       variance: parseFloat(totals.variance || 0),
       wastage: parseFloat(totals.wastage || 0),
+      wastage_pct: parseFloat(totals.wastage_pct || 0),
     };
 
     await exportStyledExcel({
@@ -195,7 +210,7 @@ export default function AutoTyresSummary() {
     if (res && Array.isArray(res)) {
       setRows(res);
       const em = {};
-      let tot = { curing: 0, packing: 0, theoretical_kg: 0, parchi_kg: 0, difference: 0, theoretical_compound: 0, mixing_actual_compound: 0, variance: 0, wastage: 0 };
+      let tot = { curing: 0, first_grade_pcs: 0, packing: 0, theoretical_kg: 0, parchi_kg: 0, difference: 0, theoretical_compound: 0, mixing_actual_compound: 0, variance: 0, wastage: 0 };
       res.forEach(r => {
         em[r.date] = {
           parchi_kg: String(r.parchi_kg || '0'),
@@ -203,6 +218,7 @@ export default function AutoTyresSummary() {
           wastage: String(r.wastage || '0'),
         };
         tot.curing += Number(r.curing || 0);
+        tot.first_grade_pcs += Number(r.first_grade_pcs ?? r.packing ?? 0);
         tot.packing += Number(r.packing || 0);
         tot.theoretical_kg += Number(r.theoretical_kg || 0);
         tot.parchi_kg += Number(r.parchi_kg || 0);
@@ -212,6 +228,8 @@ export default function AutoTyresSummary() {
         tot.variance += Number(r.variance || 0);
         tot.wastage += Number(r.wastage || 0);
       });
+      tot.first_grade_pct = tot.curing > 0 ? Math.round((tot.first_grade_pcs * 100 / tot.curing) * 100) / 100 : 0;
+      tot.wastage_pct = tot.mixing_actual_compound > 0 ? Math.round((tot.wastage * 100 / tot.mixing_actual_compound) * 100) / 100 : 0;
       setTotals(tot);
       setEditMap(em);
     }
@@ -241,10 +259,12 @@ export default function AutoTyresSummary() {
 
   const stats = [
     { label: 'Curing PCS', value: totals.curing || 0, color: '#6d28d9', bg: '#f5f3ff', border: '#ddd6fe' },
+    { label: '1st Grade %', value: `${parseFloat(totals.first_grade_pct || 0).toFixed(2)}%`, color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' },
     { label: 'Packing PCS', value: totals.packing || 0, color: '#0369a1', bg: '#f0f9ff', border: '#bae6fd' },
     { label: 'Theo KG', value: parseFloat(totals.theoretical_kg || 0).toFixed(1), color: '#0f766e', bg: '#f0fdf4', border: '#bbf7d0' },
     { label: 'Parchi KG', value: parseFloat(totals.parchi_kg || 0).toFixed(1), color: '#b45309', bg: '#fffbeb', border: '#fef3c7' },
-    { label: 'KG Diff', value: parseFloat(totals.difference || 0).toFixed(1), color: '#b91c1c', bg: '#fef2f2', border: '#fecaca' },
+    { label: 'Actual Comp', value: parseFloat(totals.mixing_actual_compound || 0).toFixed(1), color: '#7e22ce', bg: '#faf5ff', border: '#e9d5ff' },
+    { label: 'Wastage %', value: `${parseFloat(totals.wastage_pct || 0).toFixed(2)}%`, color: '#b91c1c', bg: '#fef2f2', border: '#fecaca' },
     { label: 'Variance', value: parseFloat(totals.variance || 0).toFixed(1), color: '#be185d', bg: '#fdf2f8', border: '#fbcfe8' },
   ];
 
@@ -506,6 +526,8 @@ export default function AutoTyresSummary() {
                         </div>
                       </TH>
                       <TH color="#6d28d9" rowSpan={2}>Curing<br/>PCS</TH>
+                      <TH color="#059669" rowSpan={2}>1st Grade<br/>PCS</TH>
+                      <TH color="#047857" rowSpan={2}>1st Grade<br/>%</TH>
                       <TH color="#0369a1" rowSpan={2}>Packing<br/>PCS</TH>
                       {/* KG block */}
                       <TH color="#0f766e" colSpan={3} align="center">KG Tracking</TH>
@@ -513,6 +535,7 @@ export default function AutoTyresSummary() {
                       <TH color="#b45309" colSpan={3} align="center">Compound (KG)</TH>
                       {/* Wastage */}
                       <TH color="#64748b" rowSpan={2}>Wastage ✏️</TH>
+                      <TH color="#b91c1c" rowSpan={2}>Wastage<br/>%</TH>
                     </tr>
                     <tr>
                       {/* KG sub */}
@@ -530,12 +553,18 @@ export default function AutoTyresSummary() {
                       const bg = i % 2 === 0 ? '#ffffff' : '#fafafa';
                       const diff = parseFloat(r.difference);
                       const vari = parseFloat(r.variance);
+                      const firstPct = parseFloat(r.first_grade_pct || 0);
+                      const wastePct = parseFloat(r.wastage_pct || 0);
                       return (
                         <tr key={r.date} style={{ background: bg }}>
                           <td style={{ padding: '8px 10px', fontSize: '0.82rem', fontWeight: 700, color: '#334155', borderBottom: '1px solid #f1f5f9', whiteSpace: 'nowrap' }}>
                             {fmtDate(r.date)}
                           </td>
                           <Cell readOnly isInt value={r.curing} bold color="#6d28d9" />
+                          <Cell readOnly isInt value={r.first_grade_pcs ?? r.packing} bold color="#059669" />
+                          <td style={{ padding: '8px 10px', textAlign: 'right', fontSize: '0.82rem', fontWeight: 800, borderBottom: '1px solid #f1f5f9', color: firstPct >= 97 ? '#059669' : firstPct >= 94 ? '#d97706' : '#dc2626' }}>
+                            {r.curing > 0 ? `${firstPct.toFixed(2)}%` : '—'}
+                          </td>
                           <Cell readOnly isInt value={r.packing} bold color="#0369a1" />
                           {/* KG */}
                           <Cell readOnly value={r.theoretical_kg} color="#0f766e" />
@@ -547,6 +576,9 @@ export default function AutoTyresSummary() {
                           <Cell readOnly value={r.variance} color={diffColor(vari)} bold={Math.abs(vari) > 0.1} />
                           {/* Wastage */}
                           <Cell value={g(r.date, 'wastage')} onSave={v => saveField(r.date, 'wastage', v)} highlight />
+                          <td style={{ padding: '8px 10px', textAlign: 'right', fontSize: '0.82rem', fontWeight: 700, borderBottom: '1px solid #f1f5f9', color: wastePct > 3 ? '#dc2626' : '#475569' }}>
+                            {parseFloat(r.wastage || 0) > 0 && parseFloat(r.mixing_actual_compound || 0) > 0 ? `${wastePct.toFixed(2)}%` : '—'}
+                          </td>
                         </tr>
                       );
                     })}
@@ -555,6 +587,8 @@ export default function AutoTyresSummary() {
                     <tr style={{ background: '#f1f5f9' }}>
                       <td style={{ padding: '10px', fontSize: '0.82rem', fontWeight: 800, color: '#0f172a', borderTop: '2px solid #cbd5e1' }}>TOTALS</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#6d28d9', borderTop: '2px solid #cbd5e1', fontSize: '0.88rem' }}>{parseInt(totals.curing || 0)}</td>
+                      <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#059669', borderTop: '2px solid #cbd5e1', fontSize: '0.88rem' }}>{parseInt(totals.first_grade_pcs || 0)}</td>
+                      <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#047857', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.first_grade_pct || 0).toFixed(2)}%</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#0369a1', borderTop: '2px solid #cbd5e1', fontSize: '0.88rem' }}>{parseInt(totals.packing || 0)}</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#0f766e', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.theoretical_kg || 0).toFixed(2)}</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#92400e', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.parchi_kg || 0).toFixed(2)}</td>
@@ -563,6 +597,7 @@ export default function AutoTyresSummary() {
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#92400e', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.mixing_actual_compound || 0).toFixed(2)}</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: diffColor(totals.variance), borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.variance || 0).toFixed(2)}</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#475569', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.wastage || 0).toFixed(2)}</td>
+                      <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#b91c1c', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.wastage_pct || 0).toFixed(2)}%</td>
                     </tr>
                   </tfoot>
                 </table>

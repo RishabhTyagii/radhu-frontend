@@ -35,21 +35,24 @@ ChartJS.register(
 const DEPT_SUPER_HEADERS = [
   { label: 'WORK SHOP', span: 3, bg: '#1e293b', accent: '#64748b', color: '#f8fafc' },
   { label: 'BOILER / OFFICE / SWEEPER', span: 3, bg: '#334155', accent: '#94a3b8', color: '#f8fafc' },
-  { label: 'MIXING MILL', span: 6, bg: '#0f172a', accent: '#0284c7', color: '#ffffff' },
+  { label: 'MIXING MILL', span: 9, bg: '#0f172a', accent: '#0284c7', color: '#ffffff' },
   { label: 'PATTI & DAGHA CALENDER', span: 6, bg: '#1e293b', accent: '#d97706', color: '#ffffff' },
   { label: 'CYCLE TYRE BUILDING', span: 5, bg: '#0f172a', accent: '#2563eb', color: '#ffffff' },
-  { label: 'CYCLE TYRE CURING / PRESS', span: 12, bg: '#172554', accent: '#3b82f6', color: '#ffffff' },
+  { label: 'CYCLE TYRE CURING / PRESS', span: 16, bg: '#172554', accent: '#3b82f6', color: '#ffffff' },
   { label: 'CYCLE TYRE PACKING', span: 7, bg: '#0f172a', accent: '#6366f1', color: '#ffffff' },
   { label: 'AUTO TYRE BUILDING', span: 5, bg: '#1e1b4b', accent: '#ef4444', color: '#ffffff' },
-  { label: 'AUTO TYRE CURING & PACKING', span: 12, bg: '#1c1917', accent: '#ea580c', color: '#ffffff' },
+  { label: 'AUTO TYRE CURING & PACKING', span: 16, bg: '#1c1917', accent: '#ea580c', color: '#ffffff' },
   { label: 'CYCLE TUBE CURING', span: 5, bg: '#064e3b', accent: '#10b981', color: '#ffffff' },
-  { label: 'CYCLE TUBE PACKING', span: 7, bg: '#022c22', accent: '#14b8a6', color: '#ffffff' },
-  { label: 'PLANT TOTALS', span: 3, bg: '#020617', accent: '#38bdf8', color: '#38bdf8' },
+  { label: 'CYCLE TUBE PACKING', span: 10, bg: '#022c22', accent: '#14b8a6', color: '#ffffff' },
+  { label: 'PLANT TOTALS', span: 7, bg: '#020617', accent: '#38bdf8', color: '#38bdf8' },
 ];
 
 export default function PlantPerformancePage() {
   const [activeTab, setActiveTab] = useState('analytics'); // 'analytics' | 'daily' | 'monthly'
-  const [month, setMonth] = useState('2026-10');
+  const [month, setMonth] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
   const [summaryData, setSummaryData] = useState(null);
@@ -144,15 +147,112 @@ export default function PlantPerformancePage() {
   const totals = data?.totals || {};
   const mom = analyticsData?.mom_comparison || {};
   const plantSum = analyticsData?.plant_summaries || {};
+  const divisionSummary = analyticsData?.division_summary || [];
+  const factoryTotals = analyticsData?.factory_totals || {};
   const trends = analyticsData?.daily_trends || [];
   const anomalies = analyticsData?.anomalies || [];
   const bottlenecks = analyticsData?.bottlenecks || [];
   const recommendations = analyticsData?.recommendations || [];
 
+  const liveStats = useMemo(() => {
+    const activeDays = trends.filter((t) => (t.total_tyres || 0) > 0 || (t.tube || 0) > 0 || (t.mixing_kg || 0) > 0);
+    const opDays = Math.max(1, activeDays.length);
+    const tyreActiveDays = trends.filter((t) => (t.total_tyres || 0) > 0);
+    const tyreVals = tyreActiveDays.map((t) => t.total_tyres || 0);
+    const tyreMean = tyreVals.length ? Math.round(tyreVals.reduce((a, b) => a + b, 0) / tyreVals.length) : 0;
+    const tyreSigma = tyreVals.length > 1
+      ? Math.round(Math.sqrt(tyreVals.reduce((s, v) => s + Math.pow(v - tyreMean, 2), 0) / (tyreVals.length - 1)))
+      : 0;
+    const peak = trends.reduce((best, t) => ((t.total_tyres || 0) > (best?.total_tyres || 0) ? t : best), null);
+    const totalTyres = (totals?.ct_cur_prod_num || 0) + (totals?.at_cur_prod_num || 0);
+    return {
+      opDays,
+      tyreOpDays: tyreVals.length,
+      tyreMean,
+      tyreSigma,
+      ucl2Sigma: Math.round(tyreMean + 2 * tyreSigma),
+      peak,
+      totalTyres,
+    };
+  }, [trends, totals]);
+
   // Chart Data Preparation
   const chartData = useMemo(() => {
     if (!trends.length) return null;
     const labels = trends.map((t) => t.date.slice(8, 10)); // Just day numbers for cleaner X axis
+
+    if (chartMetric === 'first_grade_pct') {
+      return {
+        labels,
+        datasets: [
+          {
+            label: 'Cycle Tyre 1st Grade %',
+            data: trends.map((t) => (t.cycle_tyre > 0 ? t.ct_first_grade_pct : null)),
+            borderColor: '#2563eb',
+            backgroundColor: 'rgba(37, 99, 235, 0.08)',
+            spanGaps: true,
+            tension: 0.2,
+            borderWidth: 2,
+            pointRadius: 3,
+          },
+          {
+            label: 'Auto Tyre 1st Grade %',
+            data: trends.map((t) => (t.auto_tyre > 0 ? t.at_first_grade_pct : null)),
+            borderColor: '#ea580c',
+            backgroundColor: 'rgba(234, 88, 12, 0.08)',
+            spanGaps: true,
+            tension: 0.2,
+            borderWidth: 2,
+            pointRadius: 3,
+          },
+          {
+            label: 'Factory Combined 1st Grade %',
+            data: trends.map((t) => (t.total_tyres > 0 ? t.factory_first_grade_pct : null)),
+            borderColor: '#059669',
+            borderDash: [4, 4],
+            spanGaps: true,
+            tension: 0.2,
+            borderWidth: 2,
+            pointRadius: 2,
+          },
+        ],
+      };
+    }
+
+    if (chartMetric === 'compound_div') {
+      return {
+        labels,
+        datasets: [
+          {
+            label: 'Cycle Tyre Compound (Kg)',
+            data: trends.map((t) => t.mix_ct_kg || 0),
+            borderColor: '#2563eb',
+            backgroundColor: 'rgba(37, 99, 235, 0.1)',
+            tension: 0.2,
+            borderWidth: 2,
+            pointRadius: 2,
+          },
+          {
+            label: 'Auto Tyre Compound (Kg)',
+            data: trends.map((t) => t.mix_at_kg || 0),
+            borderColor: '#ea580c',
+            backgroundColor: 'rgba(234, 88, 12, 0.1)',
+            tension: 0.2,
+            borderWidth: 2,
+            pointRadius: 2,
+          },
+          {
+            label: 'Cycle Tube Compound (Kg)',
+            data: trends.map((t) => t.mix_tb_kg || 0),
+            borderColor: '#059669',
+            backgroundColor: 'rgba(5, 150, 105, 0.1)',
+            tension: 0.2,
+            borderWidth: 2,
+            pointRadius: 2,
+          },
+        ],
+      };
+    }
 
     if (chartMetric === 'cycle_tyre') {
       return {
@@ -383,7 +483,7 @@ export default function PlantPerformancePage() {
                   transition: 'all 0.15s ease',
                 }}
               >
-                Daily Master Sheet (78 Cols)
+                Daily Master Sheet
               </button>
               <button
                 onClick={() => setActiveTab('monthly')}
@@ -474,13 +574,13 @@ export default function PlantPerformancePage() {
                   </div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
                     <span style={{ fontSize: '1.85rem', fontWeight: 900, color: '#0f172a', letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
-                      {(totals?.ct_cur_prod_num || 88956).toLocaleString()}
+                      {(totals?.ct_cur_prod_num || 0).toLocaleString()}
                     </span>
                     <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#64748b' }}>pcs</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #f8fafc', fontSize: '0.75rem', color: '#64748b' }}>
-                    <span>Daily Run-Rate: <strong style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{Math.round((totals?.ct_cur_prod_num || 88956) / 31).toLocaleString()} /day</strong></span>
-                    <span>Pack Yield: <strong style={{ color: '#059669', fontVariantNumeric: 'tabular-nums' }}>97.3%</strong></span>
+                    <span>1st Grade: <strong style={{ color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.ct_cur_first_grade_pct || 0).toFixed(2)}%</strong></span>
+                    <span>Mix Comp: <strong style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.mix_ct_kg || 0).toLocaleString()} kg</strong></span>
                   </div>
                 </div>
 
@@ -506,13 +606,13 @@ export default function PlantPerformancePage() {
                   </div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
                     <span style={{ fontSize: '1.85rem', fontWeight: 900, color: '#0f172a', letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
-                      {(totals?.at_cur_prod_num || 20642).toLocaleString()}
+                      {(totals?.at_cur_prod_num || 0).toLocaleString()}
                     </span>
                     <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#64748b' }}>pcs</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #f8fafc', fontSize: '0.75rem', color: '#64748b' }}>
-                    <span>Daily Run-Rate: <strong style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{Math.round((totals?.at_cur_prod_num || 20642) / 31).toLocaleString()} /day</strong></span>
-                    <span>Growth: <strong style={{ color: '#ea580c', fontVariantNumeric: 'tabular-nums' }}>+57.5%</strong></span>
+                    <span>1st Grade: <strong style={{ color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.at_cur_first_grade_pct || 0).toFixed(2)}%</strong></span>
+                    <span>Mix Comp: <strong style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.mix_at_kg || 0).toLocaleString()} kg</strong></span>
                   </div>
                 </div>
 
@@ -538,21 +638,21 @@ export default function PlantPerformancePage() {
                   </div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
                     <span style={{ fontSize: '1.85rem', fontWeight: 900, color: '#0f172a', letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
-                      {(totals?.tb_cur_prod_num || 60240).toLocaleString()}
+                      {(totals?.tb_cur_prod_num || 0).toLocaleString()}
                     </span>
                     <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#64748b' }}>pcs</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #f8fafc', fontSize: '0.75rem', color: '#64748b' }}>
-                    <span>Daily Run-Rate: <strong style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{Math.round((totals?.tb_cur_prod_num || 60240) / 31).toLocaleString()} /day</strong></span>
-                    <span>Throughput: <strong style={{ color: '#059669', fontVariantNumeric: 'tabular-nums' }}>100.0%</strong></span>
+                    <span>Wastage: <strong style={{ color: '#b91c1c', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.tb_wastage_pct || 0).toFixed(2)}% ({Number(totals?.tb_cur_wastage || 0).toFixed(1)} kg)</strong></span>
+                    <span>Mix Comp: <strong style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.mix_tb_kg || 0).toLocaleString()} kg</strong></span>
                   </div>
                 </div>
 
-                {/* Sector 4: Mixing Mill */}
+                {/* Sector 4: Mixing Mill & Factory Wastage */}
                 <div style={{ padding: '18px 22px', borderTop: '3px solid #0284c7' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                     <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748b', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-                      MIXING COMPOUND • DIV 04
+                      FACTORY MIXING & WASTAGE • DIV 04
                     </span>
                     {mom?.mixing_output_kg && (
                       <span style={{
@@ -570,14 +670,103 @@ export default function PlantPerformancePage() {
                   </div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
                     <span style={{ fontSize: '1.85rem', fontWeight: 900, color: '#0f172a', letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
-                      {Math.round(totals?.mix_final || 141913).toLocaleString()}
+                      {Math.round(totals?.mix_actual || 0).toLocaleString()}
                     </span>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#64748b' }}>kg</span>
+                    <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#64748b' }}>kg mixed</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #f8fafc', fontSize: '0.75rem', color: '#64748b' }}>
-                    <span>Daily Run-Rate: <strong style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{Math.round((totals?.mix_final || 141913) / 31).toLocaleString()} kg/day</strong></span>
-                    <span>Scrap Loss: <strong style={{ color: '#d97706', fontVariantNumeric: 'tabular-nums' }}>2.29%</strong></span>
+                    <span>Factory Waste: <strong style={{ color: '#b91c1c', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.factory_wastage_pct || 0).toFixed(2)}% ({Number(totals?.factory_wastage_kg || 0).toFixed(1)} kg)</strong></span>
+                    <span>Tyre 1st Grd: <strong style={{ color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.factory_first_grade_pct || 0).toFixed(2)}%</strong></span>
                   </div>
+                </div>
+              </div>
+            </div>
+
+            {/* DIVISION & FACTORY MONTHLY KPIS (1st Grade %, Compound/Div, Weight/Div, Factory Wastage %) */}
+            <div style={{ background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)', marginBottom: '20px', overflow: 'hidden' }}>
+              <div style={{ padding: '14px 20px', borderBottom: '1px solid #f1f5f9', background: '#fafafa', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#0f172a', background: '#e2e8f0', padding: '2px 7px', borderRadius: '4px' }}>
+                    MONTHLY PLANT SUMMARY
+                  </span>
+                  <h3 style={{ fontSize: '0.92rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
+                    Division & Factory Monthly — 1st Grade %, Compound, Weight & Wastage ({analyticsData?.month_name} {analyticsData?.year})
+                  </h3>
+                </div>
+                <div style={{ fontSize: '0.72rem', color: '#475569' }}>
+                  Process Wastage Formula: <strong style={{ color: '#0f172a' }}>Process Waste / Total Mixing Compound × 100</strong>
+                </div>
+              </div>
+
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                  <thead>
+                    <tr style={{ background: '#f8fafc', borderBottom: '2px solid #cbd5e1', color: '#475569', fontSize: '0.7rem', letterSpacing: '0.04em' }}>
+                      <th style={{ padding: '10px 14px', textAlign: 'left', fontWeight: 800 }}>DIVISION</th>
+                      <th style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800 }}>CURING (PCS)</th>
+                      <th style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800 }}>1ST GRADE (PCS)</th>
+                      <th style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800, color: '#059669' }}>% 1ST GRADE</th>
+                      <th style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800, color: '#0369a1' }}>MIX COMPOUND (KG)</th>
+                      <th style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800 }}>THEO COMP (KG)</th>
+                      <th style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800, color: '#6d28d9' }}>ACTUAL WT (KG)</th>
+                      <th style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800 }}>THEO WT (KG)</th>
+                      <th style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800 }}>WT DIFF (KG)</th>
+                      <th style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800, color: '#b91c1c' }}>PROCESS WASTE (KG)</th>
+                      <th style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 800, color: '#b91c1c' }}>% WASTAGE</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {divisionSummary.map((d) => (
+                      <tr key={d.key} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '10px 14px', fontWeight: 800, color: '#0f172a' }}>{d.name}</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{Number(d.curing_pcs || 0).toLocaleString()}</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                          {d.first_grade_pcs !== null && d.first_grade_pcs !== undefined ? Number(d.first_grade_pcs).toLocaleString() : '—'}
+                        </td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>
+                          {d.first_grade_pct !== null && d.first_grade_pct !== undefined ? `${Number(d.first_grade_pct).toFixed(2)}%` : '—'}
+                        </td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800, color: '#0369a1', fontVariantNumeric: 'tabular-nums' }}>{Number(d.compound_actual_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right', color: '#475569', fontVariantNumeric: 'tabular-nums' }}>{Number(d.compound_theo_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800, color: '#6d28d9', fontVariantNumeric: 'tabular-nums' }}>{Number(d.weight_actual_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right', color: '#475569', fontVariantNumeric: 'tabular-nums' }}>{Number(d.weight_theo_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, color: (d.weight_diff_kg || 0) >= 0 ? '#059669' : '#dc2626', fontVariantNumeric: 'tabular-nums' }}>
+                          {(d.weight_diff_kg || 0) >= 0 ? '+' : ''}{Number(d.weight_diff_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, color: '#b91c1c', fontVariantNumeric: 'tabular-nums' }}>{Number(d.wastage_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 800, color: '#b91c1c', fontVariantNumeric: 'tabular-nums' }}>{Number(d.wastage_pct || 0).toFixed(2)}%</td>
+                      </tr>
+                    ))}
+                    <tr style={{ background: '#0f172a', color: '#ffffff', fontWeight: 800 }}>
+                      <td style={{ padding: '11px 14px', color: '#38bdf8' }}>FACTORY TOTAL MONTHLY</td>
+                      <td style={{ padding: '11px 12px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.total_curing_tyres || 0).toLocaleString()} tyres</td>
+                      <td style={{ padding: '11px 12px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.total_first_grade_tyres || 0).toLocaleString()} tyres</td>
+                      <td style={{ padding: '11px 12px', textAlign: 'right', color: '#34d399', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.first_grade_pct || 0).toFixed(2)}%</td>
+                      <td style={{ padding: '11px 12px', textAlign: 'right', color: '#38bdf8', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.total_compound_actual_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                      <td style={{ padding: '11px 12px', textAlign: 'right', color: '#cbd5e1', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.total_compound_theo_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                      <td style={{ padding: '11px 12px', textAlign: 'right', color: '#c4b5fd', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.total_weight_actual_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                      <td style={{ padding: '11px 12px', textAlign: 'right', color: '#cbd5e1', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.total_weight_theo_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                      <td style={{ padding: '11px 12px', textAlign: 'right', color: (factoryTotals.weight_diff_kg || 0) >= 0 ? '#34d399' : '#fca5a5', fontVariantNumeric: 'tabular-nums' }}>
+                        {(factoryTotals.weight_diff_kg || 0) >= 0 ? '+' : ''}{Number(factoryTotals.weight_diff_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td style={{ padding: '11px 12px', textAlign: 'right', color: '#fca5a5', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.process_wastage_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                      <td style={{ padding: '11px 14px', textAlign: 'right', color: '#fca5a5', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.process_wastage_pct || 0).toFixed(2)}%</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div style={{ padding: '10px 16px', background: '#f8fafc', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', fontSize: '0.75rem', color: '#475569' }}>
+                <div>
+                  Separate Building &amp; Calender Fabric/Compound Scrap:{' '}
+                  <strong style={{ color: '#b45309' }}>
+                    {Number(factoryTotals.fabric_cal_scrap_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg ({Number(factoryTotals.fabric_cal_scrap_pct || 0).toFixed(2)}% of Mixing)
+                  </strong>
+                </div>
+                <div>
+                  Combined All-In Wastage + Scrap:{' '}
+                  <strong style={{ color: '#0f172a' }}>
+                    {Number(factoryTotals.all_in_scrap_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg ({Number(factoryTotals.all_in_scrap_pct || 0).toFixed(2)}%)
+                  </strong>
                 </div>
               </div>
             </div>
@@ -588,26 +777,28 @@ export default function PlantPerformancePage() {
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0f172a', margin: 0, letterSpacing: '-0.01em' }}>
-                      Manufacturing Volumetric Run-Rate & Trajectory • {analyticsData?.month_name} {analyticsData?.year}
+                      Manufacturing Volumetric Run-Rate &amp; Quality Trajectory • {analyticsData?.month_name} {analyticsData?.year}
                     </h3>
                     <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#0369a1', background: '#e0f2fe', padding: '2px 8px', borderRadius: '4px' }}>
-                      7-DAY VELOCITY OVERLAY
+                      LIVE DAILY SERIES
                     </span>
                   </div>
                   <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '3px' }}>
-                    Daily unit output across 31 operating days with 7-day trailing velocity average
+                    Daily output across {liveStats.opDays} active operating days ({data?.days_in_month || trends.length} calendar days)
                   </div>
                 </div>
 
                 {/* Inline Telemetry Badge & Filter Buttons */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', gap: '6px', background: '#f1f5f9', padding: '3px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                  <div style={{ display: 'flex', gap: '6px', background: '#f1f5f9', padding: '3px', borderRadius: '6px', border: '1px solid #e2e8f0', flexWrap: 'wrap' }}>
                     {[
                       { id: 'all', label: 'All Divisions' },
+                      { id: 'first_grade_pct', label: '1st Grade %' },
+                      { id: 'compound_div', label: 'Compound / Div' },
                       { id: 'cycle_tyre', label: 'Cycle Tyre' },
                       { id: 'auto_tyre', label: 'Auto Tyre' },
                       { id: 'tube', label: 'Tube' },
-                      { id: 'mixing', label: 'Mixing (Kg)' },
+                      { id: 'mixing', label: 'Mixing Total (Kg)' },
                     ].map((btn) => (
                       <button
                         key={btn.id}
@@ -634,17 +825,76 @@ export default function PlantPerformancePage() {
 
               {/* Auxiliary telemetry strip above chart */}
               <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', padding: '8px 12px', background: '#f8fafc', borderRadius: '6px', border: '1px solid #f1f5f9', marginBottom: '16px', fontSize: '0.75rem', color: '#475569' }}>
-                <div>Peak Day: <strong style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>Oct 14 (4,820 tyres)</strong></div>
+                <div>Peak Day: <strong style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{liveStats.peak ? `${liveStats.peak.date} (${(liveStats.peak.total_tyres || 0).toLocaleString()} tyres)` : '—'}</strong></div>
                 <div>•</div>
-                <div>Monthly Run-Rate: <strong style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>3,535 tyres/day</strong></div>
+                <div>Operating Run-Rate: <strong style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{liveStats.tyreMean.toLocaleString()} tyres/op day</strong></div>
                 <div>•</div>
-                <div>Total Factory Tyres: <strong style={{ color: '#2563eb', fontVariantNumeric: 'tabular-nums' }}>109,598 units</strong></div>
+                <div>Total Factory Tyres: <strong style={{ color: '#2563eb', fontVariantNumeric: 'tabular-nums' }}>{liveStats.totalTyres.toLocaleString()} units ({Number(totals?.factory_first_grade_pct || 0).toFixed(2)}% 1st Grade)</strong></div>
                 <div>•</div>
-                <div>Total Tubes: <strong style={{ color: '#059669', fontVariantNumeric: 'tabular-nums' }}>60,240 units</strong></div>
+                <div>Total Tubes: <strong style={{ color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{(totals?.tb_cur_prod_num || 0).toLocaleString()} units</strong></div>
               </div>
 
               <div style={{ height: '320px', width: '100%' }}>
                 {chartData && <Line data={chartData} options={chartOptions} />}
+              </div>
+            </div>
+
+            {/* DAILY % 1ST GRADE, COMPOUND & WEIGHT LEDGER (ACTIVE OPERATING DAYS) */}
+            <div style={{ background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)', marginBottom: '24px', overflow: 'hidden' }}>
+              <div style={{ padding: '14px 20px', borderBottom: '1px solid #f1f5f9', background: '#fafafa', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#059669', background: '#ecfdf5', padding: '2px 7px', borderRadius: '4px' }}>
+                    DAILY QUALITY &amp; MATERIAL
+                  </span>
+                  <h4 style={{ fontSize: '0.9rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
+                    Daily % 1st Grade, Division Compound &amp; Weight Breakdown
+                  </h4>
+                </div>
+                <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                  Showing {liveStats.opDays} days with production/mixing activity
+                </span>
+              </div>
+              <div style={{ overflowX: 'auto', maxHeight: '340px' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
+                  <thead style={{ position: 'sticky', top: 0, background: '#f8fafc', zIndex: 5 }}>
+                    <tr style={{ borderBottom: '2px solid #cbd5e1', color: '#475569', fontSize: '0.69rem' }}>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontWeight: 800 }}>DATE</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800 }}>CT CURING</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800 }}>CT 1ST GRD</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#2563eb' }}>CT 1ST %</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800 }}>AT CURING</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800 }}>AT 1ST GRD</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#ea580c' }}>AT 1ST %</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#059669' }}>FACTORY 1ST %</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800 }}>MIX CT / AT / TB (KG)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800 }}>WT ACTUAL / THEO (KG)</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 800, color: '#b91c1c' }}>WASTE %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {trends.filter((t) => (t.total_tyres || 0) > 0 || (t.tube || 0) > 0 || (t.mixing_kg || 0) > 0).map((t, i) => (
+                      <tr key={t.date} style={{ borderBottom: '1px solid #f1f5f9', background: i % 2 === 0 ? '#fff' : '#fafafa' }}>
+                        <td style={{ padding: '7px 12px', fontWeight: 700, color: '#0f172a' }}>{t.date} ({t.day})</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{(t.cycle_tyre || 0).toLocaleString()}</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{(t.ct_first_grade || 0).toLocaleString()}</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 800, color: '#2563eb', fontVariantNumeric: 'tabular-nums' }}>{t.cycle_tyre > 0 ? `${Number(t.ct_first_grade_pct || 0).toFixed(2)}%` : '—'}</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{(t.auto_tyre || 0).toLocaleString()}</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{(t.at_first_grade || 0).toLocaleString()}</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 800, color: '#ea580c', fontVariantNumeric: 'tabular-nums' }}>{t.auto_tyre > 0 ? `${Number(t.at_first_grade_pct || 0).toFixed(2)}%` : '—'}</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{t.total_tyres > 0 ? `${Number(t.factory_first_grade_pct || 0).toFixed(2)}%` : '—'}</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#334155' }}>
+                          {Number(t.mix_ct_kg || 0).toFixed(0)} / {Number(t.mix_at_kg || 0).toFixed(0)} / {Number(t.mix_tb_kg || 0).toFixed(0)}
+                        </td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#334155' }}>
+                          {Number(t.factory_wt_actual || 0).toFixed(1)} / {Number(t.factory_wt_theo || 0).toFixed(1)}
+                        </td>
+                        <td style={{ padding: '7px 12px', textAlign: 'right', fontWeight: 800, color: '#b91c1c', fontVariantNumeric: 'tabular-nums' }}>
+                          {(t.mixing_kg || 0) > 0 ? `${Number(t.factory_wastage_pct || 0).toFixed(2)}%` : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
 
@@ -659,11 +909,11 @@ export default function PlantPerformancePage() {
                       MASS BALANCE
                     </span>
                     <h4 style={{ fontSize: '0.9rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
-                      Physical Compound Ledger & Scrap Yield
+                      Physical Compound Ledger &amp; Process Wastage
                     </h4>
                   </div>
-                  <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#059669', background: '#ecfdf5', padding: '2px 8px', borderRadius: '4px' }}>
-                    SCRAP: 2.29% (TARGET &lt;3.5%)
+                  <span style={{ fontSize: '0.7rem', fontWeight: 700, color: (totals?.factory_wastage_pct || 0) <= 3.5 ? '#059669' : '#b45309', background: (totals?.factory_wastage_pct || 0) <= 3.5 ? '#ecfdf5' : '#fffbeb', padding: '2px 8px', borderRadius: '4px' }}>
+                    WASTE: {Number(totals?.factory_wastage_pct || 0).toFixed(2)}% (TARGET &lt;3.5%)
                   </span>
                 </div>
 
@@ -671,32 +921,39 @@ export default function PlantPerformancePage() {
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
                     <tbody>
                       <tr style={{ borderBottom: '1px solid #f8fafc' }}>
-                        <td style={{ padding: '8px 0', color: '#475569' }}>Gross Mixed Compound Output</td>
+                        <td style={{ padding: '8px 0', color: '#475569' }}>Total Mixing Compound Output</td>
                         <td style={{ padding: '8px 0', textAlign: 'right', fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
-                          {(plantSum?.mixing?.final_compound_kg || 141913.5).toLocaleString()} kg
+                          {Number(plantSum?.mixing?.actual_mixed_kg ?? totals?.mix_actual ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
                         </td>
                         <td style={{ padding: '8px 0 8px 12px', textAlign: 'right', color: '#64748b', fontSize: '0.72rem' }}>100.0%</td>
                       </tr>
                       <tr style={{ borderBottom: '1px solid #f8fafc' }}>
-                        <td style={{ padding: '8px 0', color: '#475569' }}>Calendered Production Processed</td>
+                        <td style={{ padding: '8px 0', color: '#475569' }}>Theoretical Compound Consumption (CT + AT + Tube)</td>
                         <td style={{ padding: '8px 0', textAlign: 'right', fontWeight: 700, color: '#0284c7', fontVariantNumeric: 'tabular-nums', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
-                          {(totals?.cal_prod_kg || 12).toLocaleString()} kg
+                          {Number(plantSum?.mixing?.theoretical_demand_kg ?? totals?.factory_theo_comp ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
                         </td>
-                        <td style={{ padding: '8px 0 8px 12px', textAlign: 'right', color: '#64748b', fontSize: '0.72rem' }}>Tracked</td>
+                        <td style={{ padding: '8px 0 8px 12px', textAlign: 'right', color: '#64748b', fontSize: '0.72rem' }}>Theo</td>
                       </tr>
                       <tr style={{ borderBottom: '1px solid #f8fafc' }}>
-                        <td style={{ padding: '8px 0', color: '#475569' }}>Total Factory Recorded Scrap Loss</td>
-                        <td style={{ padding: '8px 0', textAlign: 'right', fontWeight: 800, color: '#d97706', fontVariantNumeric: 'tabular-nums', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
-                          {(plantSum?.mixing?.total_scrap_kg || 3254.4).toLocaleString()} kg
+                        <td style={{ padding: '8px 0', color: '#475569' }}>Factory Process Wastage (CT + AT + Tube)</td>
+                        <td style={{ padding: '8px 0', textAlign: 'right', fontWeight: 800, color: '#b91c1c', fontVariantNumeric: 'tabular-nums', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
+                          {Number(totals?.factory_wastage_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
                         </td>
-                        <td style={{ padding: '8px 0 8px 12px', textAlign: 'right', color: '#d97706', fontSize: '0.72rem', fontWeight: 700 }}>2.29%</td>
+                        <td style={{ padding: '8px 0 8px 12px', textAlign: 'right', color: '#b91c1c', fontSize: '0.72rem', fontWeight: 700 }}>{Number(totals?.factory_wastage_pct || 0).toFixed(2)}%</td>
+                      </tr>
+                      <tr style={{ borderBottom: '1px solid #f8fafc' }}>
+                        <td style={{ padding: '8px 0', color: '#475569' }}>Fabric &amp; Calender Scrap (Separate Ledger)</td>
+                        <td style={{ padding: '8px 0', textAlign: 'right', fontWeight: 700, color: '#d97706', fontVariantNumeric: 'tabular-nums', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
+                          {Number(totals?.fab_cal_scrap_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
+                        </td>
+                        <td style={{ padding: '8px 0 8px 12px', textAlign: 'right', color: '#d97706', fontSize: '0.72rem', fontWeight: 700 }}>{Number(totals?.fab_cal_scrap_pct || 0).toFixed(2)}%</td>
                       </tr>
                       <tr style={{ borderTop: '2px solid #e2e8f0', background: '#f8fafc' }}>
-                        <td style={{ padding: '10px 8px', fontWeight: 800, color: '#0f172a' }}>Net Usable Compound Generated</td>
-                        <td style={{ padding: '10px 8px', textAlign: 'right', fontWeight: 900, color: '#059669', fontVariantNumeric: 'tabular-nums', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
-                          {(plantSum?.mixing?.buffer_generated_kg || 138659.1).toLocaleString()} kg
+                        <td style={{ padding: '10px 8px', fontWeight: 800, color: '#0f172a' }}>Mixing Balance vs Theoretical Demand</td>
+                        <td style={{ padding: '10px 8px', textAlign: 'right', fontWeight: 900, color: (plantSum?.mixing?.buffer_generated_kg || 0) >= 0 ? '#059669' : '#dc2626', fontVariantNumeric: 'tabular-nums', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
+                          {Number(plantSum?.mixing?.buffer_generated_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
                         </td>
-                        <td style={{ padding: '10px 8px 10px 12px', textAlign: 'right', color: '#059669', fontSize: '0.72rem', fontWeight: 800 }}>97.71%</td>
+                        <td style={{ padding: '10px 8px 10px 12px', textAlign: 'right', color: '#059669', fontSize: '0.72rem', fontWeight: 800 }}>Var</td>
                       </tr>
                     </tbody>
                   </table>
@@ -704,24 +961,24 @@ export default function PlantPerformancePage() {
                   {/* Scrap Micro Ledger */}
                   <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid #f1f5f9' }}>
                     <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#64748b', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '8px' }}>
-                      SCRAP LOSS SUB-LEDGER (KG)
+                      DIVISION WASTAGE &amp; SCRAP SUB-LEDGER (KG)
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', textAlign: 'center' }}>
                       <div style={{ background: '#f8fafc', padding: '6px 8px', borderRadius: '4px', border: '1px solid #f1f5f9' }}>
-                        <div style={{ fontSize: '0.65rem', color: '#64748b' }}>CAL FABRIC</div>
-                        <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>0.0</div>
+                        <div style={{ fontSize: '0.65rem', color: '#64748b' }}>CT WASTE</div>
+                        <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#b91c1c', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.ct_wastage_kg || 0).toFixed(1)}</div>
                       </div>
                       <div style={{ background: '#f8fafc', padding: '6px 8px', borderRadius: '4px', border: '1px solid #f1f5f9' }}>
-                        <div style={{ fontSize: '0.65rem', color: '#64748b' }}>CAL COMPOUND</div>
-                        <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>0.0</div>
+                        <div style={{ fontSize: '0.65rem', color: '#64748b' }}>AT WASTE</div>
+                        <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#b91c1c', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.at_wastage_kg || 0).toFixed(1)}</div>
                       </div>
                       <div style={{ background: '#f8fafc', padding: '6px 8px', borderRadius: '4px', border: '1px solid #f1f5f9' }}>
-                        <div style={{ fontSize: '0.65rem', color: '#64748b' }}>AT BLD FABRIC</div>
-                        <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>0.0</div>
+                        <div style={{ fontSize: '0.65rem', color: '#64748b' }}>TUBE WASTE</div>
+                        <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#b91c1c', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.tb_cur_wastage || 0).toFixed(1)}</div>
                       </div>
                       <div style={{ background: '#f8fafc', padding: '6px 8px', borderRadius: '4px', border: '1px solid #f1f5f9' }}>
-                        <div style={{ fontSize: '0.65rem', color: '#64748b' }}>MIX VARIATION</div>
-                        <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>0.0</div>
+                        <div style={{ fontSize: '0.65rem', color: '#64748b' }}>FAB / CAL SCRAP</div>
+                        <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#d97706', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.fab_cal_scrap_kg || 0).toFixed(1)}</div>
                       </div>
                     </div>
                   </div>
@@ -736,7 +993,7 @@ export default function PlantPerformancePage() {
                       YIELD MATRIX
                     </span>
                     <h4 style={{ fontSize: '0.9rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
-                      Plant Division Throughput & WIP Buffer
+                      Plant Division Throughput &amp; WIP Buffer
                     </h4>
                   </div>
                   <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#2563eb', background: '#eff6ff', padding: '2px 8px', borderRadius: '4px' }}>
@@ -751,45 +1008,49 @@ export default function PlantPerformancePage() {
                         <th style={{ textAlign: 'left', paddingBottom: '8px', fontWeight: 800 }}>DIVISION</th>
                         <th style={{ textAlign: 'right', paddingBottom: '8px', fontWeight: 800 }}>CURING</th>
                         <th style={{ textAlign: 'right', paddingBottom: '8px', fontWeight: 800 }}>PACKED</th>
-                        <th style={{ textAlign: 'right', paddingBottom: '8px', fontWeight: 800 }}>YIELD %</th>
-                        <th style={{ textAlign: 'right', paddingBottom: '8px', fontWeight: 800 }}>WIP ACCUM</th>
+                        <th style={{ textAlign: 'right', paddingBottom: '8px', fontWeight: 800 }}>1ST GRADE %</th>
+                        <th style={{ textAlign: 'right', paddingBottom: '8px', fontWeight: 800 }}>PACK YIELD / WIP</th>
                       </tr>
                     </thead>
                     <tbody>
                       <tr style={{ borderBottom: '1px solid #f8fafc' }}>
                         <td style={{ padding: '10px 0', fontWeight: 700, color: '#0f172a' }}>Cycle Tyre</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#2563eb', fontVariantNumeric: 'tabular-nums' }}>88,956</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 700, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>86,544</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>97.29%</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 700, color: '#d97706', fontVariantNumeric: 'tabular-nums' }}>+2,412</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#2563eb', fontVariantNumeric: 'tabular-nums' }}>{(totals?.ct_cur_prod_num || 0).toLocaleString()}</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 700, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>{(totals?.ct_cur_pack_num || 0).toLocaleString()}</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.ct_cur_first_grade_pct || 0).toFixed(2)}%</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 700, color: '#d97706', fontVariantNumeric: 'tabular-nums' }}>
+                          {Number(plantSum?.cycle_tyre?.packing_efficiency_pct || 0).toFixed(1)}% ({((totals?.ct_cur_prod_num || 0) - (totals?.ct_cur_pack_num || 0)) >= 0 ? '+' : ''}{((totals?.ct_cur_prod_num || 0) - (totals?.ct_cur_pack_num || 0)).toLocaleString()})
+                        </td>
                       </tr>
                       <tr style={{ borderBottom: '1px solid #f8fafc' }}>
                         <td style={{ padding: '10px 0', fontWeight: 700, color: '#0f172a' }}>Auto Tyre</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#ea580c', fontVariantNumeric: 'tabular-nums' }}>20,642</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', color: '#94a3b8' }}>—</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#ea580c', fontVariantNumeric: 'tabular-nums' }}>+57.5%</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', color: '#94a3b8' }}>—</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#ea580c', fontVariantNumeric: 'tabular-nums' }}>{(totals?.at_cur_prod_num || 0).toLocaleString()}</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 700, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>{(totals?.at_cur_pack_num || 0).toLocaleString()}</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.at_cur_first_grade_pct || 0).toFixed(2)}%</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', color: (mom?.auto_tyre_curing?.pct || 0) >= 0 ? '#059669' : '#dc2626', fontWeight: 700 }}>
+                          MoM {mom?.auto_tyre_curing ? `${mom.auto_tyre_curing.pct >= 0 ? '+' : ''}${mom.auto_tyre_curing.pct}%` : '—'}
+                        </td>
                       </tr>
                       <tr style={{ borderBottom: '1px solid #f8fafc' }}>
                         <td style={{ padding: '10px 0', fontWeight: 700, color: '#0f172a' }}>Cycle Tube</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>60,240</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 700, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>60,240</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>100.0%</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', color: '#059669', fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>0</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{(totals?.tb_cur_prod_num || 0).toLocaleString()}</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 700, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>{(totals?.tb_pck_pack_prod || 0).toLocaleString()}</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', color: '#94a3b8' }}>—</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', color: '#059669', fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>100.0%</td>
                       </tr>
                       <tr style={{ borderBottom: '1px solid #f8fafc' }}>
                         <td style={{ padding: '10px 0', fontWeight: 700, color: '#0f172a' }}>Mixing Compound</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#0284c7', fontVariantNumeric: 'tabular-nums' }}>141,913 kg</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 700, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>138,659 kg</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>97.71%</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', color: '#d97706', fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>3,254 kg</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#0284c7', fontVariantNumeric: 'tabular-nums' }}>{Math.round(totals?.mix_actual || 0).toLocaleString()} kg</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 700, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>{Math.round(totals?.factory_theo_comp || 0).toLocaleString()} kg theo</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', color: '#b91c1c', fontWeight: 700 }}>{Number(totals?.factory_wastage_pct || 0).toFixed(2)}% waste</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', color: '#0369a1', fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{Number(totals?.factory_wastage_kg || 0).toFixed(1)} kg</td>
                       </tr>
                     </tbody>
                   </table>
 
                   <div style={{ marginTop: '12px', padding: '8px 10px', background: '#f8fafc', borderRadius: '4px', border: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#64748b' }}>
-                    <span>Total Factory Tyre Output: <strong style={{ color: '#0f172a' }}>109,598 pcs</strong></span>
-                    <span>WIP Buffer Status: <strong style={{ color: '#059669' }}>Synchronized Finishing Flow</strong></span>
+                    <span>Total Factory Tyre Output: <strong style={{ color: '#0f172a' }}>{liveStats.totalTyres.toLocaleString()} pcs</strong></span>
+                    <span>Factory Actual Weight: <strong style={{ color: '#6d28d9' }}>{Number(totals?.factory_wt_actual || 0).toLocaleString()} kg (Theo: {Number(totals?.factory_wt_theo || 0).toLocaleString()} kg)</strong></span>
                   </div>
                 </div>
               </div>
@@ -810,31 +1071,50 @@ export default function PlantPerformancePage() {
                       Statistical Anomaly Radar (2-Sigma Quality Filter)
                     </h4>
                   </div>
-                  <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#059669', background: '#ecfdf5', padding: '2px 8px', borderRadius: '4px' }}>
-                    31/31 DAYS STABLE
+                  <span style={{
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    color: anomalies.length === 0 ? '#059669' : '#b45309',
+                    background: anomalies.length === 0 ? '#ecfdf5' : '#fffbeb',
+                    padding: '2px 8px',
+                    borderRadius: '4px',
+                  }}>
+                    {anomalies.length === 0 ? `${liveStats.opDays}/${liveStats.opDays} OP DAYS STABLE` : `${anomalies.length} ALERTS FLAGGED`}
                   </span>
                 </div>
 
-                <div style={{ padding: '14px 16px', background: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#059669', fontWeight: 800, fontSize: '0.82rem' }}>
-                    <span>✓</span> All Manufacturing Channels Operating Within Normal Control Limits
+                {anomalies.length === 0 ? (
+                  <div style={{ padding: '14px 16px', background: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#059669', fontWeight: 800, fontSize: '0.82rem' }}>
+                      <span>✓</span> All Manufacturing Channels Operating Within Normal Control Limits
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '6px', lineHeight: 1.5 }}>
+                      Zero 2.0-sigma volume drops or scrap anomalies detected across {liveStats.opDays} active operating days (Mean: {liveStats.tyreMean.toLocaleString()} tyres/day, σ = {liveStats.tyreSigma.toLocaleString()}, UCL: {liveStats.ucl2Sigma.toLocaleString()} units).
+                    </div>
                   </div>
-                  <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '6px', lineHeight: 1.5 }}>
-                    Zero 2.0-sigma volume drops or scrap anomalies detected across 31 operating days. Daily output calibrated against monthly run-rate (Mean: 3,535 tyres/day, σ = 1,280, Upper Control Limit: 6,095 units).
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '150px', overflowY: 'auto' }}>
+                    {anomalies.map((an, idx) => (
+                      <div key={idx} style={{ padding: '10px 12px', background: '#fffbeb', borderRadius: '6px', border: '1px solid #fde68a' }}>
+                        <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#92400e' }}>{an.title}</div>
+                        <div style={{ fontSize: '0.72rem', color: '#78350f', marginTop: '2px' }}>{an.detail}</div>
+                      </div>
+                    ))}
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginTop: '12px', textAlign: 'center', fontSize: '0.72rem' }}>
-                    <div style={{ background: '#fff', padding: '6px', borderRadius: '4px', border: '1px solid #e2e8f0' }}>
-                      <div style={{ color: '#64748b' }}>MEAN RUN-RATE</div>
-                      <div style={{ fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>3,535 /day</div>
-                    </div>
-                    <div style={{ background: '#fff', padding: '6px', borderRadius: '4px', border: '1px solid #e2e8f0' }}>
-                      <div style={{ color: '#64748b' }}>SIGMA (σ)</div>
-                      <div style={{ fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>1,280 units</div>
-                    </div>
-                    <div style={{ background: '#fff', padding: '6px', borderRadius: '4px', border: '1px solid #e2e8f0' }}>
-                      <div style={{ color: '#64748b' }}>CONTROL LIMIT</div>
-                      <div style={{ fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>± 2.00 σ</div>
-                    </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginTop: '12px', textAlign: 'center', fontSize: '0.72rem' }}>
+                  <div style={{ background: '#f8fafc', padding: '6px', borderRadius: '4px', border: '1px solid #e2e8f0' }}>
+                    <div style={{ color: '#64748b' }}>MEAN RUN-RATE</div>
+                    <div style={{ fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{liveStats.tyreMean.toLocaleString()} /day</div>
+                  </div>
+                  <div style={{ background: '#f8fafc', padding: '6px', borderRadius: '4px', border: '1px solid #e2e8f0' }}>
+                    <div style={{ color: '#64748b' }}>SIGMA (σ)</div>
+                    <div style={{ fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{liveStats.tyreSigma.toLocaleString()} units</div>
+                  </div>
+                  <div style={{ background: '#f8fafc', padding: '6px', borderRadius: '4px', border: '1px solid #e2e8f0' }}>
+                    <div style={{ color: '#64748b' }}>UPPER LIMIT</div>
+                    <div style={{ fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{liveStats.ucl2Sigma.toLocaleString()} units</div>
                   </div>
                 </div>
               </div>
@@ -1015,6 +1295,9 @@ export default function PlantPerformancePage() {
                     <th style={thStyle}>MP</th>
                     <th style={thStyle}>OT</th>
                     <th style={thStyle}>AVE. ATT.</th>
+                    <th style={{ ...thStyle, background: '#eff6ff', color: '#1d4ed8' }}>CT KG</th>
+                    <th style={{ ...thStyle, background: '#fff7ed', color: '#c2410c' }}>AT KG</th>
+                    <th style={{ ...thStyle, background: '#ecfdf5', color: '#047857' }}>TB KG</th>
                     <th style={{ ...thStyle, background: '#f0f9ff' }}>ACTUAL</th>
                     <th style={{ ...thStyle, background: '#f0f9ff', fontWeight: 800 }}>FINAL</th>
                     <th style={{ ...thStyle, background: '#f0f9ff', borderRight: '2px solid #cbd5e1' }}>VARIATION</th>
@@ -1039,10 +1322,14 @@ export default function PlantPerformancePage() {
                     <th style={thStyle}>OT</th>
                     <th style={thStyle}>AVE. ATT.</th>
                     <th style={{ ...thStyle, background: '#eff6ff', fontWeight: 900, color: '#1e40af' }}>PROD NUM</th>
+                    <th style={{ ...thStyle, background: '#ecfdf5', color: '#047857' }}>1ST GRD</th>
+                    <th style={{ ...thStyle, background: '#ecfdf5', fontWeight: 900, color: '#047857' }}>1ST %</th>
                     <th style={thStyle}>PACK NUM</th>
                     <th style={thStyle}>THEO KG</th>
+                    <th style={thStyle}>THEO COMP</th>
                     <th style={thStyle}>PACKING KG</th>
                     <th style={thStyle}>VARIATION</th>
+                    <th style={{ ...thStyle, color: '#b91c1c' }}>WASTE KG</th>
                     <th style={thStyle}>REJECTION</th>
                     <th style={thStyle}>AVG PROD</th>
                     <th style={thStyle}>AVG THEO</th>
@@ -1069,10 +1356,14 @@ export default function PlantPerformancePage() {
                     <th style={thStyle}>OT</th>
                     <th style={thStyle}>AVE. ATT.</th>
                     <th style={{ ...thStyle, background: '#fff7ed', fontWeight: 900, color: '#c2410c' }}>CURING PROD</th>
+                    <th style={{ ...thStyle, background: '#ecfdf5', color: '#047857' }}>1ST GRD</th>
+                    <th style={{ ...thStyle, background: '#ecfdf5', fontWeight: 900, color: '#047857' }}>1ST %</th>
                     <th style={thStyle}>PACKING NUM</th>
                     <th style={thStyle}>THEO KG</th>
+                    <th style={thStyle}>THEO COMP</th>
                     <th style={thStyle}>PACKING KG</th>
                     <th style={thStyle}>VARIATION</th>
+                    <th style={{ ...thStyle, color: '#b91c1c' }}>WASTE KG</th>
                     <th style={thStyle}>REJECTION</th>
                     <th style={thStyle}>AVG PROD</th>
                     <th style={thStyle}>AVG THEO</th>
@@ -1090,12 +1381,18 @@ export default function PlantPerformancePage() {
                     <th style={thStyle}>OT</th>
                     <th style={thStyle}>AVE. ATT.</th>
                     <th style={{ ...thStyle, background: '#ecfeff', fontWeight: 900, color: '#0e7490' }}>PACK PROD</th>
+                    <th style={thStyle}>THEO WT</th>
                     <th style={thStyle}>PACK KG</th>
-                    <th style={thStyle}>SCRAP</th>
+                    <th style={thStyle}>THEO COMP</th>
+                    <th style={{ ...thStyle, color: '#b91c1c' }}>SCRAP</th>
                     <th style={thStyle}>AVG PROD</th>
                     <th style={{ ...thStyle, borderRight: '2px solid #cbd5e1' }}>AVG KG</th>
 
                     {/* TOTAL PLANT */}
+                    <th style={{ ...thStyle, background: '#0f172a', color: '#34d399', fontWeight: 800 }}>1ST GRD %</th>
+                    <th style={{ ...thStyle, background: '#0f172a', color: '#c4b5fd', fontWeight: 800 }}>WT ACT</th>
+                    <th style={{ ...thStyle, background: '#0f172a', color: '#cbd5e1', fontWeight: 800 }}>WT THEO</th>
+                    <th style={{ ...thStyle, background: '#0f172a', color: '#fca5a5', fontWeight: 800 }}>WASTE %</th>
                     <th style={{ ...thStyle, background: '#0f172a', color: '#fff', fontWeight: 800 }}>TOTAL MP</th>
                     <th style={{ ...thStyle, background: '#0f172a', color: '#fff', fontWeight: 800 }}>TOTAL OT</th>
                     <th style={{ ...thStyle, background: '#0f172a', color: '#38bdf8', fontWeight: 900 }}>TOTAL AVE</th>
@@ -1156,6 +1453,9 @@ export default function PlantPerformancePage() {
                         <td style={tdStyle(r.mix_mp)}>{r.mix_mp || '-'}</td>
                         <td style={tdStyle(r.mix_ot)}>{r.mix_ot || '-'}</td>
                         <td style={tdStyle(r.mix_ave)}>{r.mix_ave || '-'}</td>
+                        <td style={{ ...tdStyle(r.mix_ct_kg), color: '#1d4ed8' }}>{fmtNum(r.mix_ct_kg)}</td>
+                        <td style={{ ...tdStyle(r.mix_at_kg), color: '#c2410c' }}>{fmtNum(r.mix_at_kg)}</td>
+                        <td style={{ ...tdStyle(r.mix_tb_kg), color: '#047857' }}>{fmtNum(r.mix_tb_kg)}</td>
                         <td style={tdStyle(r.mix_actual)}>{fmtNum(r.mix_actual)}</td>
                         <td style={{ ...tdStyle(r.mix_final), fontWeight: 700, color: '#0369a1' }}>{fmtNum(r.mix_final)}</td>
                         <td style={{ ...tdStyle(r.mix_variation), borderRight: '2px solid #cbd5e1' }}>{fmtNum(r.mix_variation)}</td>
@@ -1180,14 +1480,18 @@ export default function PlantPerformancePage() {
                         <td style={tdStyle(r.ct_cur_ot)}>{r.ct_cur_ot || '-'}</td>
                         <td style={tdStyle(r.ct_cur_ave)}>{r.ct_cur_ave || '-'}</td>
                         <td style={{ ...tdStyle(r.ct_cur_prod_num), fontWeight: 800, color: '#1e40af' }}>{fmtInt(r.ct_cur_prod_num)}</td>
+                        <td style={{ ...tdStyle(r.ct_cur_first_grade), color: '#047857' }}>{fmtInt(r.ct_cur_first_grade)}</td>
+                        <td style={{ ...tdStyle(r.ct_cur_first_grade_pct), fontWeight: 800, color: '#059669' }}>{r.ct_cur_prod_num > 0 ? `${Number(r.ct_cur_first_grade_pct || 0).toFixed(2)}%` : '-'}</td>
                         <td style={tdStyle(r.ct_cur_pack_num)}>{fmtInt(r.ct_cur_pack_num)}</td>
-                        <td style={tdStyle(r.ct_cur_theo_con)}>{fmtNum(r.ct_cur_theo_con)}</td>
+                        <td style={tdStyle(r.ct_cur_theo_kg)}>{fmtNum(r.ct_cur_theo_kg)}</td>
+                        <td style={tdStyle(r.ct_cur_theo_comp)}>{fmtNum(r.ct_cur_theo_comp)}</td>
                         <td style={tdStyle(r.ct_cur_pack_kg)}>{fmtNum(r.ct_cur_pack_kg)}</td>
                         <td style={tdStyle(r.ct_cur_variation)}>{fmtNum(r.ct_cur_variation)}</td>
-                        <td style={tdStyle(r.ct_cur_tot_rej)}>{r.ct_cur_tot_rej || '-'}</td>
+                        <td style={{ ...tdStyle(r.ct_wastage_kg), color: '#b91c1c' }}>{fmtNum(r.ct_wastage_kg)}</td>
+                        <td style={tdStyle(r.ct_cur_rejection)}>{r.ct_cur_rejection || '-'}</td>
                         <td style={tdStyle(r.ct_cur_avg_prod)}>{r.ct_cur_avg_prod || '-'}</td>
                         <td style={tdStyle(r.ct_cur_avg_theo)}>{r.ct_cur_avg_theo || '-'}</td>
-                        <td style={{ ...tdStyle(r.ct_cur_avg_pack), borderRight: '2px solid #cbd5e1' }}>{r.ct_cur_avg_pack || '-'}</td>
+                        <td style={{ ...tdStyle(r.ct_cur_avg_pack_kg), borderRight: '2px solid #cbd5e1' }}>{r.ct_cur_avg_pack_kg || '-'}</td>
 
                         {/* CT PACKING */}
                         <td style={tdStyle(r.ct_pck_mp)}>{r.ct_pck_mp || '-'}</td>
@@ -1210,14 +1514,18 @@ export default function PlantPerformancePage() {
                         <td style={tdStyle(r.at_cur_ot)}>{r.at_cur_ot || '-'}</td>
                         <td style={tdStyle(r.at_cur_ave)}>{r.at_cur_ave || '-'}</td>
                         <td style={{ ...tdStyle(r.at_cur_prod_num), fontWeight: 800, color: '#c2410c' }}>{fmtInt(r.at_cur_prod_num)}</td>
+                        <td style={{ ...tdStyle(r.at_cur_first_grade), color: '#047857' }}>{fmtInt(r.at_cur_first_grade)}</td>
+                        <td style={{ ...tdStyle(r.at_cur_first_grade_pct), fontWeight: 800, color: '#059669' }}>{r.at_cur_prod_num > 0 ? `${Number(r.at_cur_first_grade_pct || 0).toFixed(2)}%` : '-'}</td>
                         <td style={tdStyle(r.at_cur_pack_num)}>{fmtInt(r.at_cur_pack_num)}</td>
-                        <td style={tdStyle(r.at_cur_theo_con)}>{fmtNum(r.at_cur_theo_con)}</td>
+                        <td style={tdStyle(r.at_cur_theo_kg)}>{fmtNum(r.at_cur_theo_kg)}</td>
+                        <td style={tdStyle(r.at_cur_theo_comp)}>{fmtNum(r.at_cur_theo_comp)}</td>
                         <td style={tdStyle(r.at_cur_pack_kg)}>{fmtNum(r.at_cur_pack_kg)}</td>
                         <td style={tdStyle(r.at_cur_variation)}>{fmtNum(r.at_cur_variation)}</td>
-                        <td style={tdStyle(r.at_cur_tot_rej)}>{r.at_cur_tot_rej || '-'}</td>
+                        <td style={{ ...tdStyle(r.at_wastage_kg), color: '#b91c1c' }}>{fmtNum(r.at_wastage_kg)}</td>
+                        <td style={tdStyle(r.at_cur_rejection)}>{r.at_cur_rejection || '-'}</td>
                         <td style={tdStyle(r.at_cur_avg_prod)}>{r.at_cur_avg_prod || '-'}</td>
                         <td style={tdStyle(r.at_cur_avg_theo)}>{r.at_cur_avg_theo || '-'}</td>
-                        <td style={{ ...tdStyle(r.at_cur_avg_pack), borderRight: '2px solid #cbd5e1' }}>{r.at_cur_avg_pack || '-'}</td>
+                        <td style={{ ...tdStyle(r.at_cur_avg_pack_kg), borderRight: '2px solid #cbd5e1' }}>{r.at_cur_avg_pack_kg || '-'}</td>
 
                         {/* TUBE CURING */}
                         <td style={tdStyle(r.tb_cur_mp)}>{r.tb_cur_mp || '-'}</td>
@@ -1231,12 +1539,18 @@ export default function PlantPerformancePage() {
                         <td style={tdStyle(r.tb_pck_ot)}>{r.tb_pck_ot || '-'}</td>
                         <td style={tdStyle(r.tb_pck_ave)}>{r.tb_pck_ave || '-'}</td>
                         <td style={{ ...tdStyle(r.tb_pck_pack_prod), fontWeight: 800, color: '#0e7490' }}>{fmtInt(r.tb_pck_pack_prod)}</td>
+                        <td style={tdStyle(r.tb_theo_wt)}>{fmtNum(r.tb_theo_wt)}</td>
                         <td style={tdStyle(r.tb_pck_pack_kg)}>{fmtNum(r.tb_pck_pack_kg)}</td>
-                        <td style={tdStyle(r.tb_pck_scrap)}>{fmtNum(r.tb_pck_scrap)}</td>
+                        <td style={tdStyle(r.tb_theo_comp)}>{fmtNum(r.tb_theo_comp)}</td>
+                        <td style={{ ...tdStyle(r.tb_cur_wastage), color: '#b91c1c' }}>{fmtNum(r.tb_cur_wastage)}</td>
                         <td style={tdStyle(r.tb_pck_avg_prod)}>{r.tb_pck_avg_prod || '-'}</td>
                         <td style={{ ...tdStyle(r.tb_pck_avg_kg), borderRight: '2px solid #cbd5e1' }}>{r.tb_pck_avg_kg || '-'}</td>
 
                         {/* TOTAL PLANT */}
+                        <td style={{ ...tdStyle(r.factory_first_grade_pct), fontWeight: 800, color: '#059669' }}>{r.factory_tyre_curing > 0 ? `${Number(r.factory_first_grade_pct || 0).toFixed(2)}%` : '-'}</td>
+                        <td style={{ ...tdStyle(r.factory_wt_actual), fontWeight: 700, color: '#6d28d9' }}>{fmtNum(r.factory_wt_actual)}</td>
+                        <td style={tdStyle(r.factory_wt_theo)}>{fmtNum(r.factory_wt_theo)}</td>
+                        <td style={{ ...tdStyle(r.factory_wastage_pct), fontWeight: 800, color: '#b91c1c' }}>{r.mix_actual > 0 ? `${Number(r.factory_wastage_pct || 0).toFixed(2)}%` : '-'}</td>
                         <td style={{ ...tdStyle(r.total_mp), fontWeight: 700 }}>{r.total_mp || '-'}</td>
                         <td style={{ ...tdStyle(r.total_ot), fontWeight: 600, color: '#d97706' }}>{r.total_ot || '-'}</td>
                         <td style={{ ...tdStyle(r.total_ave), fontWeight: 800, color: '#0369a1' }}>{r.total_ave || '-'}</td>
@@ -1264,6 +1578,9 @@ export default function PlantPerformancePage() {
                     <td style={tfStyle(totals.mix_mp)}>{totals.mix_mp || '-'}</td>
                     <td style={tfStyle(totals.mix_ot)}>{totals.mix_ot || '-'}</td>
                     <td style={tfStyle(totals.mix_ave)}>{totals.mix_ave || '-'}</td>
+                    <td style={{ ...tfStyle(totals.mix_ct_kg), color: '#93c5fd' }}>{fmtNum(totals.mix_ct_kg)}</td>
+                    <td style={{ ...tfStyle(totals.mix_at_kg), color: '#fdba74' }}>{fmtNum(totals.mix_at_kg)}</td>
+                    <td style={{ ...tfStyle(totals.mix_tb_kg), color: '#6ee7b7' }}>{fmtNum(totals.mix_tb_kg)}</td>
                     <td style={tfStyle(totals.mix_actual)}>{fmtNum(totals.mix_actual)}</td>
                     <td style={{ ...tfStyle(totals.mix_final), color: '#38bdf8' }}>{fmtNum(totals.mix_final)}</td>
                     <td style={{ ...tfStyle(totals.mix_variation), borderRight: '2px solid #334155' }}>{fmtNum(totals.mix_variation)}</td>
@@ -1288,14 +1605,18 @@ export default function PlantPerformancePage() {
                     <td style={tfStyle(totals.ct_cur_ot)}>{totals.ct_cur_ot || '-'}</td>
                     <td style={tfStyle(totals.ct_cur_ave)}>{totals.ct_cur_ave || '-'}</td>
                     <td style={{ ...tfStyle(totals.ct_cur_prod_num), color: '#38bdf8' }}>{fmtInt(totals.ct_cur_prod_num)}</td>
+                    <td style={{ ...tfStyle(totals.ct_cur_first_grade), color: '#6ee7b7' }}>{fmtInt(totals.ct_cur_first_grade)}</td>
+                    <td style={{ ...tfStyle(totals.ct_cur_first_grade_pct), color: '#34d399' }}>{`${Number(totals.ct_cur_first_grade_pct || 0).toFixed(2)}%`}</td>
                     <td style={tfStyle(totals.ct_cur_pack_num)}>{fmtInt(totals.ct_cur_pack_num)}</td>
-                    <td style={tfStyle(totals.ct_cur_theo_con)}>{fmtNum(totals.ct_cur_theo_con)}</td>
+                    <td style={tfStyle(totals.ct_cur_theo_kg)}>{fmtNum(totals.ct_cur_theo_kg)}</td>
+                    <td style={tfStyle(totals.ct_cur_theo_comp)}>{fmtNum(totals.ct_cur_theo_comp)}</td>
                     <td style={tfStyle(totals.ct_cur_pack_kg)}>{fmtNum(totals.ct_cur_pack_kg)}</td>
                     <td style={tfStyle(totals.ct_cur_variation)}>{fmtNum(totals.ct_cur_variation)}</td>
-                    <td style={tfStyle(totals.ct_cur_tot_rej)}>{totals.ct_cur_tot_rej || '-'}</td>
+                    <td style={{ ...tfStyle(totals.ct_wastage_kg), color: '#fca5a5' }}>{fmtNum(totals.ct_wastage_kg)}</td>
+                    <td style={tfStyle(totals.ct_cur_rejection)}>{totals.ct_cur_rejection || '-'}</td>
                     <td style={tfStyle(totals.ct_cur_avg_prod)}>{totals.ct_cur_avg_prod || '-'}</td>
                     <td style={tfStyle(totals.ct_cur_avg_theo)}>{totals.ct_cur_avg_theo || '-'}</td>
-                    <td style={{ ...tfStyle(totals.ct_cur_avg_pack), borderRight: '2px solid #334155' }}>{totals.ct_cur_avg_pack || '-'}</td>
+                    <td style={{ ...tfStyle(totals.ct_cur_avg_pack_kg), borderRight: '2px solid #334155' }}>{totals.ct_cur_avg_pack_kg || '-'}</td>
 
                     {/* CT PACKING */}
                     <td style={tfStyle(totals.ct_pck_mp)}>{totals.ct_pck_mp || '-'}</td>
@@ -1318,14 +1639,18 @@ export default function PlantPerformancePage() {
                     <td style={tfStyle(totals.at_cur_ot)}>{totals.at_cur_ot || '-'}</td>
                     <td style={tfStyle(totals.at_cur_ave)}>{totals.at_cur_ave || '-'}</td>
                     <td style={{ ...tfStyle(totals.at_cur_prod_num), color: '#38bdf8' }}>{fmtInt(totals.at_cur_prod_num)}</td>
+                    <td style={{ ...tfStyle(totals.at_cur_first_grade), color: '#6ee7b7' }}>{fmtInt(totals.at_cur_first_grade)}</td>
+                    <td style={{ ...tfStyle(totals.at_cur_first_grade_pct), color: '#34d399' }}>{`${Number(totals.at_cur_first_grade_pct || 0).toFixed(2)}%`}</td>
                     <td style={tfStyle(totals.at_cur_pack_num)}>{fmtInt(totals.at_cur_pack_num)}</td>
-                    <td style={tfStyle(totals.at_cur_theo_con)}>{fmtNum(totals.at_cur_theo_con)}</td>
+                    <td style={tfStyle(totals.at_cur_theo_kg)}>{fmtNum(totals.at_cur_theo_kg)}</td>
+                    <td style={tfStyle(totals.at_cur_theo_comp)}>{fmtNum(totals.at_cur_theo_comp)}</td>
                     <td style={tfStyle(totals.at_cur_pack_kg)}>{fmtNum(totals.at_cur_pack_kg)}</td>
                     <td style={tfStyle(totals.at_cur_variation)}>{fmtNum(totals.at_cur_variation)}</td>
-                    <td style={tfStyle(totals.at_cur_tot_rej)}>{totals.at_cur_tot_rej || '-'}</td>
+                    <td style={{ ...tfStyle(totals.at_wastage_kg), color: '#fca5a5' }}>{fmtNum(totals.at_wastage_kg)}</td>
+                    <td style={tfStyle(totals.at_cur_rejection)}>{totals.at_cur_rejection || '-'}</td>
                     <td style={tfStyle(totals.at_cur_avg_prod)}>{totals.at_cur_avg_prod || '-'}</td>
                     <td style={tfStyle(totals.at_cur_avg_theo)}>{totals.at_cur_avg_theo || '-'}</td>
-                    <td style={{ ...tfStyle(totals.at_cur_avg_pack), borderRight: '2px solid #334155' }}>{totals.at_cur_avg_pack || '-'}</td>
+                    <td style={{ ...tfStyle(totals.at_cur_avg_pack_kg), borderRight: '2px solid #334155' }}>{totals.at_cur_avg_pack_kg || '-'}</td>
 
                     {/* TUBE CURING */}
                     <td style={tfStyle(totals.tb_cur_mp)}>{totals.tb_cur_mp || '-'}</td>
@@ -1339,12 +1664,18 @@ export default function PlantPerformancePage() {
                     <td style={tfStyle(totals.tb_pck_ot)}>{totals.tb_pck_ot || '-'}</td>
                     <td style={tfStyle(totals.tb_pck_ave)}>{totals.tb_pck_ave || '-'}</td>
                     <td style={{ ...tfStyle(totals.tb_pck_pack_prod), color: '#38bdf8' }}>{fmtInt(totals.tb_pck_pack_prod)}</td>
+                    <td style={tfStyle(totals.tb_theo_wt)}>{fmtNum(totals.tb_theo_wt)}</td>
                     <td style={tfStyle(totals.tb_pck_pack_kg)}>{fmtNum(totals.tb_pck_pack_kg)}</td>
-                    <td style={tfStyle(totals.tb_pck_scrap)}>{fmtNum(totals.tb_pck_scrap)}</td>
+                    <td style={tfStyle(totals.tb_theo_comp)}>{fmtNum(totals.tb_theo_comp)}</td>
+                    <td style={{ ...tfStyle(totals.tb_cur_wastage), color: '#fca5a5' }}>{fmtNum(totals.tb_cur_wastage)}</td>
                     <td style={tfStyle(totals.tb_pck_avg_prod)}>{totals.tb_pck_avg_prod || '-'}</td>
                     <td style={{ ...tfStyle(totals.tb_pck_avg_kg), borderRight: '2px solid #334155' }}>{totals.tb_pck_avg_kg || '-'}</td>
 
                     {/* TOTAL PLANT */}
+                    <td style={{ ...tfStyle(totals.factory_first_grade_pct), color: '#34d399' }}>{`${Number(totals.factory_first_grade_pct || 0).toFixed(2)}%`}</td>
+                    <td style={{ ...tfStyle(totals.factory_wt_actual), color: '#c4b5fd' }}>{fmtNum(totals.factory_wt_actual)}</td>
+                    <td style={{ ...tfStyle(totals.factory_wt_theo), color: '#cbd5e1' }}>{fmtNum(totals.factory_wt_theo)}</td>
+                    <td style={{ ...tfStyle(totals.factory_wastage_pct), color: '#fca5a5' }}>{`${Number(totals.factory_wastage_pct || 0).toFixed(2)}%`}</td>
                     <td style={{ ...tfStyle(totals.total_mp), color: '#38bdf8' }}>{totals.total_mp || '-'}</td>
                     <td style={{ ...tfStyle(totals.total_ot), color: '#fbbf24' }}>{totals.total_ot || '-'}</td>
                     <td style={{ ...tfStyle(totals.total_ave), color: '#38bdf8' }}>{totals.total_ave || '-'}</td>

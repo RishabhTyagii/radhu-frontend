@@ -148,6 +148,7 @@ export default function CycleTubeSummary() {
       { header: 'Die Wstg (KG)', key: 'die_wastage', isFloat: true, align: 'right', width: 14 },
       { header: 'Tube Cut (KG)', key: 'tube_cutting', isFloat: true, align: 'right', width: 14 },
       { header: 'Total Waste (KG)', key: 'total_tube_waste', isFloat: true, align: 'right', width: 16 },
+      { header: 'Wastage %', key: 'wastage_pct', isFloat: true, align: 'right', width: 13 },
     ];
 
     const dataRows = sortedRows.map(r => ({
@@ -167,6 +168,7 @@ export default function CycleTubeSummary() {
       die_wastage: parseFloat(editMap[r.date]?.die_wastage ?? r.die_wastage ?? 0),
       tube_cutting: parseFloat(editMap[r.date]?.tube_cutting ?? r.tube_cutting ?? 0),
       total_tube_waste: parseFloat(editMap[r.date]?.total_tube_waste ?? r.total_tube_waste ?? 0),
+      wastage_pct: parseFloat(r.wastage_pct || 0),
     }));
 
     const totalsObj = {
@@ -186,6 +188,7 @@ export default function CycleTubeSummary() {
       die_wastage: parseFloat(totals.die_wastage || 0),
       tube_cutting: parseFloat(totals.tube_cutting || 0),
       total_tube_waste: parseFloat(totals.total_tube_waste || 0),
+      wastage_pct: parseFloat(totals.wastage_pct || 0),
     };
 
     await exportStyledExcel({
@@ -263,6 +266,7 @@ export default function CycleTubeSummary() {
     { label: 'Variance (Wt)', value: parseFloat(totals.variance_wt || 0).toFixed(1), color: '#b91c1c', bg: '#fef2f2', border: '#fecaca' },
     { label: 'Actual Mixing', value: parseFloat(totals.actual_mixing || 0).toFixed(1), color: '#6d28d9', bg: '#f5f3ff', border: '#ddd6fe' },
     { label: 'Variance (Mix)', value: parseFloat(totals.variance_mixing || 0).toFixed(1), color: '#be185d', bg: '#fdf2f8', border: '#fbcfe8' },
+    { label: 'Wastage %', value: `${parseFloat(totals.wastage_pct || 0).toFixed(2)}%`, color: '#b91c1c', bg: '#fef2f2', border: '#fecaca' },
   ];
 
   return (
@@ -533,7 +537,7 @@ export default function CycleTubeSummary() {
                       {/* Mixing block */}
                       <TH color="#b45309" colSpan={2} align="center">Mixing (KG)</TH>
                       {/* Wastage block */}
-                      <TH color="#64748b" colSpan={4} align="center">Wastage in Tube Production ✏️</TH>
+                      <TH color="#64748b" colSpan={5} align="center">Wastage in Tube Production ✏️</TH>
                     </tr>
                     <tr>
                       {/* Weight sub-headers */}
@@ -554,6 +558,7 @@ export default function CycleTubeSummary() {
                       <TH color="#64748b">Die Wstg</TH>
                       <TH color="#64748b">Tube Cut</TH>
                       <TH color="#0f172a">Total</TH>
+                      <TH color="#b91c1c">Waste %</TH>
                     </tr>
                   </thead>
                   <tbody>
@@ -586,6 +591,9 @@ export default function CycleTubeSummary() {
                           <Cell value={g(r.date, 'die_wastage')} onSave={v => saveField(r.date, 'die_wastage', v)} highlight />
                           <Cell value={g(r.date, 'tube_cutting')} onSave={v => saveField(r.date, 'tube_cutting', v)} highlight />
                           <Cell value={g(r.date, 'total_tube_waste')} onSave={v => saveField(r.date, 'total_tube_waste', v)} highlight bold color="#0f172a" />
+                          <td style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700, color: '#b91c1c', fontSize: '0.82rem', whiteSpace: 'nowrap', borderBottom: '1px solid #f1f5f9' }}>
+                            {parseFloat(r.wastage_pct || 0) > 0 ? `${parseFloat(r.wastage_pct).toFixed(2)}%` : <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '0.75rem' }}>-</span>}
+                          </td>
                         </tr>
                       );
                     })}
@@ -608,6 +616,7 @@ export default function CycleTubeSummary() {
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#475569', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.die_wastage || 0).toFixed(2)}</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#475569', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.tube_cutting || 0).toFixed(2)}</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#0f172a', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.total_tube_waste || 0).toFixed(2)}</td>
+                      <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#b91c1c', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.wastage_pct || 0).toFixed(2)}%</td>
                     </tr>
                   </tfoot>
                 </table>
