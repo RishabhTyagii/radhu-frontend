@@ -77,7 +77,11 @@ export default function AutoTyreDashboard() {
     fetchDashboard();
   };
 
-  const rawItems = data?.items || [];
+  const rawItems = (data?.items || []).filter(item => {
+    const sku = (item.sku || '').replace(/^'+/, '').trim().toUpperCase();
+    const tyre = (item.tyre || '').trim().toUpperCase();
+    return sku !== 'ATRJ1' && tyre !== 'C GRADE';
+  });
 
   const items = useMemo(() => {
     let result = rawItems;
