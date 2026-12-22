@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import Navbar from '@/components/Navbar';
+import PlantBreakdownView from '@/components/PlantBreakdownView';
 import { apiGet, apiPost } from '@/lib/api';
 
 // Chart.js imports
@@ -48,7 +49,7 @@ const DEPT_SUPER_HEADERS = [
 ];
 
 export default function PlantPerformancePage() {
-  const [activeTab, setActiveTab] = useState('analytics'); // 'analytics' | 'daily' | 'monthly'
+  const [activeTab, setActiveTab] = useState('analytics'); // 'analytics' | 'breakdown' | 'daily' | 'monthly'
   const [month, setMonth] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -57,6 +58,7 @@ export default function PlantPerformancePage() {
   const [data, setData] = useState(null);
   const [summaryData, setSummaryData] = useState(null);
   const [analyticsData, setAnalyticsData] = useState(null);
+  const [breakdownData, setBreakdownData] = useState(null);
   const [chartMetric, setChartMetric] = useState('all'); // 'all' | 'cycle_tyre' | 'auto_tyre' | 'tube' | 'mixing'
   
   // Manual edit modal state
@@ -84,10 +86,11 @@ export default function PlantPerformancePage() {
   async function fetchAllData() {
     setLoading(true);
     try {
-      const [resDaily, resSummary, resAnalytics] = await Promise.all([
+      const [resDaily, resSummary, resAnalytics, resBreakdown] = await Promise.all([
         apiGet(`/plant-performance/daily/?month=${month}`),
         apiGet(`/plant-performance/summary/?month=${month}`),
         apiGet(`/plant-performance/analytics/?month=${month}`),
+        apiGet(`/plant-performance/breakdown/?month=${month}`),
       ]);
       if (resDaily && resDaily.rows) {
         setData(resDaily);
@@ -97,6 +100,9 @@ export default function PlantPerformancePage() {
       }
       if (resAnalytics && resAnalytics.status === 'success') {
         setAnalyticsData(resAnalytics);
+      }
+      if (resBreakdown && resBreakdown.status === 'success') {
+        setBreakdownData(resBreakdown);
       }
     } catch (err) {
       console.error('Error fetching plant performance data:', err);
@@ -477,6 +483,23 @@ export default function PlantPerformancePage() {
                 }}
               >
                 Executive Analytics
+              </button>
+              <button
+                onClick={() => setActiveTab('breakdown')}
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: '4px',
+                  border: 'none',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  background: activeTab === 'breakdown' ? '#fff' : 'transparent',
+                  color: activeTab === 'breakdown' ? '#0f172a' : '#475569',
+                  boxShadow: activeTab === 'breakdown' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                Daily · Weekly · Monthly Breakdown
               </button>
               <button
                 onClick={() => setActiveTab('daily')}
@@ -1183,6 +1206,13 @@ export default function PlantPerformancePage() {
             </div>
 
           </div>
+        ) : activeTab === 'breakdown' ? (
+          <PlantBreakdownView
+            breakdownData={breakdownData}
+            loading={loading}
+            month={month}
+            onMonthChange={setMonth}
+          />
         ) : activeTab === 'monthly' ? (
           /* =========================================================================
              TAB 2: MONTHLY ROLLUP SUMMARY (Sheet1)

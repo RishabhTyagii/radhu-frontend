@@ -154,6 +154,7 @@ export default function Navbar() {
 
   const plantPerformanceNavItems = [
     { name: 'Plant Tracking Sheet', path: '/plant-performance', icon: 'fas fa-table', color: '#3b82f6', key: 'mixing_sheet' },
+    { name: 'Daily · Weekly · Monthly Breakdown', path: '/plant-performance/breakdown', icon: 'fas fa-layer-group', color: '#059669', key: 'mixing_sheet' },
   ];
 
   if (!userData) return null;
