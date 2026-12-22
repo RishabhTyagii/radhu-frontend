@@ -134,6 +134,10 @@ export default function CycleTubeSummary() {
     const columns = [
       { header: 'Date', key: 'date', align: 'center', width: 14 },
       { header: 'Prod PCS', key: 'pcs', isInt: true, align: 'right', width: 12 },
+      { header: '1st Grade (JT/MLD)', key: 'first_grade_pcs', isInt: true, align: 'right', width: 16 },
+      { header: '2nd (FT)', key: 'second_grade_pcs', isInt: true, align: 'right', width: 11 },
+      { header: '3rd (CROWN)', key: 'third_grade_pcs', isInt: true, align: 'right', width: 12 },
+      { header: '1st Grade %', key: 'first_grade_pct', isFloat: true, align: 'right', width: 13 },
       { header: 'Valve Body Issued', key: 'valve_body_issued', isFloat: true, align: 'right', width: 18 },
       { header: 'Target Wt inc VB', key: 'target_wt', isFloat: true, align: 'right', width: 17 },
       { header: 'Actual Wt Gross', key: 'actual_wt_gross', isFloat: true, align: 'right', width: 17 },
@@ -154,6 +158,10 @@ export default function CycleTubeSummary() {
     const dataRows = sortedRows.map(r => ({
       date: r.date,
       pcs: parseInt(r.pcs || 0),
+      first_grade_pcs: parseInt(r.first_grade_pcs || 0),
+      second_grade_pcs: parseInt(r.second_grade_pcs || 0),
+      third_grade_pcs: parseInt(r.third_grade_pcs || 0),
+      first_grade_pct: parseFloat(r.first_grade_pct || 0),
       valve_body_issued: parseFloat(editMap[r.date]?.valve_body_issued ?? r.valve_body_issued ?? 0),
       target_wt: parseFloat(r.target_wt || 0),
       actual_wt_gross: parseFloat(editMap[r.date]?.actual_wt_gross ?? r.actual_wt_gross ?? 0),
@@ -174,6 +182,10 @@ export default function CycleTubeSummary() {
     const totalsObj = {
       date: 'TOTALS',
       pcs: parseInt(totals.pcs || 0),
+      first_grade_pcs: parseInt(totals.first_grade_pcs || 0),
+      second_grade_pcs: parseInt(totals.second_grade_pcs || 0),
+      third_grade_pcs: parseInt(totals.third_grade_pcs || 0),
+      first_grade_pct: parseFloat(totals.first_grade_pct || 0),
       valve_body_issued: parseFloat(totals.valve_body_issued || 0),
       target_wt: parseFloat(totals.target_wt || 0),
       actual_wt_gross: parseFloat(totals.actual_wt_gross || 0),
@@ -182,7 +194,7 @@ export default function CycleTubeSummary() {
       target_consmpt: parseFloat(totals.target_consmpt || 0),
       actual_comp_net: parseFloat(totals.actual_comp_net || 0),
       variance_comp: parseFloat(totals.variance_comp || 0),
-      actual_mixing_compound: parseFloat(totals.actual_mixing || 0),
+      actual_mixing_compound: parseFloat(totals.actual_mixing_compound ?? totals.actual_mixing ?? 0),
       variance_mixing: parseFloat(totals.variance_mixing || 0),
       jali: parseFloat(totals.jali || 0),
       die_wastage: parseFloat(totals.die_wastage || 0),
@@ -261,10 +273,11 @@ export default function CycleTubeSummary() {
 
   const stats = [
     { label: 'Production PCS', value: totals.pcs || 0, color: '#0369a1', bg: '#f0f9ff', border: '#bae6fd' },
+    { label: '1st Grade % (JT/MLD)', value: `${parseFloat(totals.first_grade_pct || 0).toFixed(2)}%`, color: '#059669', bg: '#f0fdf4', border: '#bbf7d0' },
     { label: 'Gross Wt', value: parseFloat(totals.actual_wt_gross || 0).toFixed(1), color: '#b45309', bg: '#fffbeb', border: '#fef3c7' },
     { label: 'Target Wt', value: parseFloat(totals.target_wt || 0).toFixed(1), color: '#0f766e', bg: '#f0fdf4', border: '#bbf7d0' },
     { label: 'Variance (Wt)', value: parseFloat(totals.variance_wt || 0).toFixed(1), color: '#b91c1c', bg: '#fef2f2', border: '#fecaca' },
-    { label: 'Actual Mixing', value: parseFloat(totals.actual_mixing || 0).toFixed(1), color: '#6d28d9', bg: '#f5f3ff', border: '#ddd6fe' },
+    { label: 'Actual Mixing', value: parseFloat(totals.actual_mixing_compound ?? totals.actual_mixing ?? 0).toFixed(1), color: '#6d28d9', bg: '#f5f3ff', border: '#ddd6fe' },
     { label: 'Variance (Mix)', value: parseFloat(totals.variance_mixing || 0).toFixed(1), color: '#be185d', bg: '#fdf2f8', border: '#fbcfe8' },
     { label: 'Wastage %', value: `${parseFloat(totals.wastage_pct || 0).toFixed(2)}%`, color: '#b91c1c', bg: '#fef2f2', border: '#fecaca' },
   ];
@@ -528,8 +541,8 @@ export default function CycleTubeSummary() {
                           Date <span style={{ color: '#0284c7', fontSize: '0.8rem' }}>{sortOrder === 'asc' ? '▲' : '▼'}</span>
                         </div>
                       </TH>
-                      {/* Pcs */}
-                      <TH color="#0369a1" rowSpan={2}>Prod<br/>PCS</TH>
+                      {/* Pcs & Grade block */}
+                      <TH color="#0369a1" colSpan={5} align="center">Production &amp; Grade Quality</TH>
                       {/* Weight block */}
                       <TH color="#7c3aed" colSpan={5} align="center">Weight (KG)</TH>
                       {/* Compound block */}
@@ -540,6 +553,12 @@ export default function CycleTubeSummary() {
                       <TH color="#64748b" colSpan={5} align="center">Wastage in Tube Production ✏️</TH>
                     </tr>
                     <tr>
+                      {/* Pcs & Grade sub-headers */}
+                      <TH color="#0369a1">Prod<br/>PCS</TH>
+                      <TH color="#059669">1st Grd<br/>(JT/MLD)</TH>
+                      <TH color="#b45309">2nd Grd<br/>(FT)</TH>
+                      <TH color="#b91c1c">3rd Grd<br/>(CROWN)</TH>
+                      <TH color="#059669">1st Grd<br/>%</TH>
                       {/* Weight sub-headers */}
                       <TH color="#b45309">Valve Body<br/>Issued ✏️</TH>
                       <TH color="#0f766e">Target Wt<br/>inc VB</TH>
@@ -573,6 +592,12 @@ export default function CycleTubeSummary() {
                             {fmtDate(r.date)}
                           </td>
                           <Cell readOnly isInt value={r.pcs} bold color="#0284c7" />
+                          <Cell readOnly isInt value={r.first_grade_pcs} bold color="#059669" />
+                          <Cell readOnly isInt value={r.second_grade_pcs} color="#b45309" />
+                          <Cell readOnly isInt value={r.third_grade_pcs} color="#b91c1c" />
+                          <td style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 800, color: '#059669', fontSize: '0.82rem', whiteSpace: 'nowrap', borderBottom: '1px solid #f1f5f9' }}>
+                            {parseInt(r.pcs || 0) > 0 ? `${parseFloat(r.first_grade_pct || 0).toFixed(2)}%` : <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '0.75rem' }}>-</span>}
+                          </td>
                           {/* Weight */}
                           <Cell value={g(r.date, 'valve_body_issued')} onSave={v => saveField(r.date, 'valve_body_issued', v)} highlight color="#92400e" />
                           <Cell readOnly value={r.target_wt} color="#0f766e" />
@@ -602,6 +627,10 @@ export default function CycleTubeSummary() {
                     <tr style={{ background: '#f1f5f9' }}>
                       <td style={{ padding: '10px', fontSize: '0.82rem', fontWeight: 800, color: '#0f172a', borderTop: '2px solid #cbd5e1' }}>TOTALS</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#0284c7', borderTop: '2px solid #cbd5e1', fontSize: '0.88rem' }}>{parseInt(totals.pcs || 0)}</td>
+                      <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#059669', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseInt(totals.first_grade_pcs || 0)}</td>
+                      <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#b45309', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseInt(totals.second_grade_pcs || 0)}</td>
+                      <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#b91c1c', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseInt(totals.third_grade_pcs || 0)}</td>
+                      <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#059669', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.first_grade_pct || 0).toFixed(2)}%</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#92400e', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.valve_body_issued || 0).toFixed(2)}</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#0f766e', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.target_wt || 0).toFixed(2)}</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#92400e', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.actual_wt_gross || 0).toFixed(2)}</td>
@@ -610,7 +639,7 @@ export default function CycleTubeSummary() {
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#334155', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.target_consmpt || 0).toFixed(2)}</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#334155', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.actual_comp_net || 0).toFixed(2)}</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: diffColor(totals.variance_comp), borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.variance_comp || 0).toFixed(2)}</td>
-                      <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#92400e', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.actual_mixing || 0).toFixed(2)}</td>
+                      <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#92400e', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.actual_mixing_compound ?? totals.actual_mixing ?? 0).toFixed(2)}</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: diffColor(totals.variance_mixing), borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.variance_mixing || 0).toFixed(2)}</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#475569', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.jali || 0).toFixed(2)}</td>
                       <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#475569', borderTop: '2px solid #cbd5e1', fontSize: '0.85rem' }}>{parseFloat(totals.die_wastage || 0).toFixed(2)}</td>

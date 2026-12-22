@@ -42,7 +42,7 @@ const DEPT_SUPER_HEADERS = [
   { label: 'CYCLE TYRE PACKING', span: 7, bg: '#0f172a', accent: '#6366f1', color: '#ffffff' },
   { label: 'AUTO TYRE BUILDING', span: 5, bg: '#1e1b4b', accent: '#ef4444', color: '#ffffff' },
   { label: 'AUTO TYRE CURING & PACKING', span: 16, bg: '#1c1917', accent: '#ea580c', color: '#ffffff' },
-  { label: 'CYCLE TUBE CURING', span: 5, bg: '#064e3b', accent: '#10b981', color: '#ffffff' },
+  { label: 'CYCLE TUBE CURING', span: 9, bg: '#064e3b', accent: '#10b981', color: '#ffffff' },
   { label: 'CYCLE TUBE PACKING', span: 10, bg: '#022c22', accent: '#14b8a6', color: '#ffffff' },
   { label: 'PLANT TOTALS', span: 7, bg: '#020617', accent: '#38bdf8', color: '#38bdf8' },
 ];
@@ -206,8 +206,18 @@ export default function PlantPerformancePage() {
             pointRadius: 3,
           },
           {
+            label: 'Cycle Tube 1st Grade % (JT/MLD)',
+            data: trends.map((t) => (t.tube > 0 ? t.tb_first_grade_pct : null)),
+            borderColor: '#0284c7',
+            backgroundColor: 'rgba(2, 132, 199, 0.08)',
+            spanGaps: true,
+            tension: 0.2,
+            borderWidth: 2,
+            pointRadius: 3,
+          },
+          {
             label: 'Factory Combined 1st Grade %',
-            data: trends.map((t) => (t.total_tyres > 0 ? t.factory_first_grade_pct : null)),
+            data: trends.map((t) => ((t.total_units || t.total_tyres) > 0 ? t.factory_first_grade_pct : null)),
             borderColor: '#059669',
             borderDash: [4, 4],
             spanGaps: true,
@@ -643,8 +653,8 @@ export default function PlantPerformancePage() {
                     <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#64748b' }}>pcs</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #f8fafc', fontSize: '0.75rem', color: '#64748b' }}>
-                    <span>Wastage: <strong style={{ color: '#b91c1c', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.tb_wastage_pct || 0).toFixed(2)}% ({Number(totals?.tb_cur_wastage || 0).toFixed(1)} kg)</strong></span>
-                    <span>Mix Comp: <strong style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.mix_tb_kg || 0).toLocaleString()} kg</strong></span>
+                    <span>1st Grd (JT/MLD): <strong style={{ color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.tb_cur_first_grade_pct || 0).toFixed(2)}%</strong></span>
+                    <span>Waste: <strong style={{ color: '#b91c1c', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.tb_wastage_pct || 0).toFixed(2)}%</strong> • Mix: <strong style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.mix_tb_kg || 0).toLocaleString()} kg</strong></span>
                   </div>
                 </div>
 
@@ -676,7 +686,7 @@ export default function PlantPerformancePage() {
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #f8fafc', fontSize: '0.75rem', color: '#64748b' }}>
                     <span>Factory Waste: <strong style={{ color: '#b91c1c', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.factory_wastage_pct || 0).toFixed(2)}% ({Number(totals?.factory_wastage_kg || 0).toFixed(1)} kg)</strong></span>
-                    <span>Tyre 1st Grd: <strong style={{ color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.factory_first_grade_pct || 0).toFixed(2)}%</strong></span>
+                    <span>Factory 1st Grd: <strong style={{ color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.factory_first_grade_pct || 0).toFixed(2)}%</strong></span>
                   </div>
                 </div>
               </div>
@@ -739,8 +749,8 @@ export default function PlantPerformancePage() {
                     ))}
                     <tr style={{ background: '#0f172a', color: '#ffffff', fontWeight: 800 }}>
                       <td style={{ padding: '11px 14px', color: '#38bdf8' }}>FACTORY TOTAL MONTHLY</td>
-                      <td style={{ padding: '11px 12px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.total_curing_tyres || 0).toLocaleString()} tyres</td>
-                      <td style={{ padding: '11px 12px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.total_first_grade_tyres || 0).toLocaleString()} tyres</td>
+                      <td style={{ padding: '11px 12px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.total_curing_units ?? factoryTotals.total_curing_tyres ?? 0).toLocaleString()}</td>
+                      <td style={{ padding: '11px 12px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.total_first_grade_units ?? factoryTotals.total_first_grade_tyres ?? 0).toLocaleString()}</td>
                       <td style={{ padding: '11px 12px', textAlign: 'right', color: '#34d399', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.first_grade_pct || 0).toFixed(2)}%</td>
                       <td style={{ padding: '11px 12px', textAlign: 'right', color: '#38bdf8', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.total_compound_actual_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td style={{ padding: '11px 12px', textAlign: 'right', color: '#cbd5e1', fontVariantNumeric: 'tabular-nums' }}>{Number(factoryTotals.total_compound_theo_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -829,9 +839,9 @@ export default function PlantPerformancePage() {
                 <div>•</div>
                 <div>Operating Run-Rate: <strong style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{liveStats.tyreMean.toLocaleString()} tyres/op day</strong></div>
                 <div>•</div>
-                <div>Total Factory Tyres: <strong style={{ color: '#2563eb', fontVariantNumeric: 'tabular-nums' }}>{liveStats.totalTyres.toLocaleString()} units ({Number(totals?.factory_first_grade_pct || 0).toFixed(2)}% 1st Grade)</strong></div>
+                <div>Total Factory Tyres: <strong style={{ color: '#2563eb', fontVariantNumeric: 'tabular-nums' }}>{liveStats.totalTyres.toLocaleString()} units ({Number(totals?.factory_tyre_first_grade_pct || 0).toFixed(2)}% 1st)</strong></div>
                 <div>•</div>
-                <div>Total Tubes: <strong style={{ color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{(totals?.tb_cur_prod_num || 0).toLocaleString()} units</strong></div>
+                <div>Total Tubes: <strong style={{ color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{(totals?.tb_cur_prod_num || 0).toLocaleString()} units ({Number(totals?.tb_cur_first_grade_pct || 0).toFixed(2)}% 1st — JT/MLD)</strong></div>
               </div>
 
               <div style={{ height: '320px', width: '100%' }}>
@@ -865,6 +875,9 @@ export default function PlantPerformancePage() {
                       <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800 }}>AT CURING</th>
                       <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800 }}>AT 1ST GRD</th>
                       <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#ea580c' }}>AT 1ST %</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800 }}>TB CURING</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800 }}>TB 1ST (JT/MLD)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#0284c7' }}>TB 1ST %</th>
                       <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#059669' }}>FACTORY 1ST %</th>
                       <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800 }}>MIX CT / AT / TB (KG)</th>
                       <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800 }}>WT ACTUAL / THEO (KG)</th>
@@ -881,7 +894,10 @@ export default function PlantPerformancePage() {
                         <td style={{ padding: '7px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{(t.auto_tyre || 0).toLocaleString()}</td>
                         <td style={{ padding: '7px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{(t.at_first_grade || 0).toLocaleString()}</td>
                         <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 800, color: '#ea580c', fontVariantNumeric: 'tabular-nums' }}>{t.auto_tyre > 0 ? `${Number(t.at_first_grade_pct || 0).toFixed(2)}%` : '—'}</td>
-                        <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{t.total_tyres > 0 ? `${Number(t.factory_first_grade_pct || 0).toFixed(2)}%` : '—'}</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{(t.tube || 0).toLocaleString()}</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{(t.tb_first_grade || 0).toLocaleString()}</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 800, color: '#0284c7', fontVariantNumeric: 'tabular-nums' }}>{t.tube > 0 ? `${Number(t.tb_first_grade_pct || 0).toFixed(2)}%` : '—'}</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{(t.total_units || t.total_tyres) > 0 ? `${Number(t.factory_first_grade_pct || 0).toFixed(2)}%` : '—'}</td>
                         <td style={{ padding: '7px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#334155' }}>
                           {Number(t.mix_ct_kg || 0).toFixed(0)} / {Number(t.mix_at_kg || 0).toFixed(0)} / {Number(t.mix_tb_kg || 0).toFixed(0)}
                         </td>
@@ -1035,7 +1051,7 @@ export default function PlantPerformancePage() {
                         <td style={{ padding: '10px 0', fontWeight: 700, color: '#0f172a' }}>Cycle Tube</td>
                         <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{(totals?.tb_cur_prod_num || 0).toLocaleString()}</td>
                         <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 700, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>{(totals?.tb_pck_pack_prod || 0).toLocaleString()}</td>
-                        <td style={{ padding: '10px 0', textAlign: 'right', color: '#94a3b8' }}>—</td>
+                        <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>{Number(totals?.tb_cur_first_grade_pct || 0).toFixed(2)}%</td>
                         <td style={{ padding: '10px 0', textAlign: 'right', color: '#059669', fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>100.0%</td>
                       </tr>
                       <tr style={{ borderBottom: '1px solid #f8fafc' }}>
@@ -1374,6 +1390,10 @@ export default function PlantPerformancePage() {
                     <th style={thStyle}>OT</th>
                     <th style={thStyle}>AVE. ATT.</th>
                     <th style={{ ...thStyle, background: '#f0fdf4', fontWeight: 900, color: '#15803d' }}>PROD NUM</th>
+                    <th style={{ ...thStyle, background: '#ecfdf5', color: '#047857' }}>1ST (JT/MLD)</th>
+                    <th style={{ ...thStyle, background: '#fffbeb', color: '#b45309' }}>2ND (FT)</th>
+                    <th style={{ ...thStyle, background: '#fef2f2', color: '#b91c1c' }}>3RD (CROWN)</th>
+                    <th style={{ ...thStyle, background: '#ecfdf5', fontWeight: 900, color: '#047857' }}>1ST %</th>
                     <th style={{ ...thStyle, borderRight: '2px solid #cbd5e1' }}>AVG PROD</th>
 
                     {/* TUBE PACKING */}
@@ -1532,6 +1552,10 @@ export default function PlantPerformancePage() {
                         <td style={tdStyle(r.tb_cur_ot)}>{r.tb_cur_ot || '-'}</td>
                         <td style={tdStyle(r.tb_cur_ave)}>{r.tb_cur_ave || '-'}</td>
                         <td style={{ ...tdStyle(r.tb_cur_prod_num), fontWeight: 800, color: '#15803d' }}>{fmtInt(r.tb_cur_prod_num)}</td>
+                        <td style={{ ...tdStyle(r.tb_cur_first_grade), color: '#047857' }}>{fmtInt(r.tb_cur_first_grade)}</td>
+                        <td style={{ ...tdStyle(r.tb_cur_second_grade), color: '#b45309' }}>{fmtInt(r.tb_cur_second_grade)}</td>
+                        <td style={{ ...tdStyle(r.tb_cur_third_grade), color: '#b91c1c' }}>{fmtInt(r.tb_cur_third_grade)}</td>
+                        <td style={{ ...tdStyle(r.tb_cur_first_grade_pct), fontWeight: 800, color: '#059669' }}>{r.tb_cur_prod_num > 0 ? `${Number(r.tb_cur_first_grade_pct || 0).toFixed(2)}%` : '-'}</td>
                         <td style={{ ...tdStyle(r.tb_cur_avg_prod), borderRight: '2px solid #cbd5e1' }}>{r.tb_cur_avg_prod || '-'}</td>
 
                         {/* TUBE PACKING */}
@@ -1547,7 +1571,7 @@ export default function PlantPerformancePage() {
                         <td style={{ ...tdStyle(r.tb_pck_avg_kg), borderRight: '2px solid #cbd5e1' }}>{r.tb_pck_avg_kg || '-'}</td>
 
                         {/* TOTAL PLANT */}
-                        <td style={{ ...tdStyle(r.factory_first_grade_pct), fontWeight: 800, color: '#059669' }}>{r.factory_tyre_curing > 0 ? `${Number(r.factory_first_grade_pct || 0).toFixed(2)}%` : '-'}</td>
+                        <td style={{ ...tdStyle(r.factory_first_grade_pct), fontWeight: 800, color: '#059669' }}>{(r.factory_total_curing || r.factory_tyre_curing) > 0 ? `${Number(r.factory_first_grade_pct || 0).toFixed(2)}%` : '-'}</td>
                         <td style={{ ...tdStyle(r.factory_wt_actual), fontWeight: 700, color: '#6d28d9' }}>{fmtNum(r.factory_wt_actual)}</td>
                         <td style={tdStyle(r.factory_wt_theo)}>{fmtNum(r.factory_wt_theo)}</td>
                         <td style={{ ...tdStyle(r.factory_wastage_pct), fontWeight: 800, color: '#b91c1c' }}>{r.mix_actual > 0 ? `${Number(r.factory_wastage_pct || 0).toFixed(2)}%` : '-'}</td>
@@ -1657,6 +1681,10 @@ export default function PlantPerformancePage() {
                     <td style={tfStyle(totals.tb_cur_ot)}>{totals.tb_cur_ot || '-'}</td>
                     <td style={tfStyle(totals.tb_cur_ave)}>{totals.tb_cur_ave || '-'}</td>
                     <td style={{ ...tfStyle(totals.tb_cur_prod_num), color: '#38bdf8' }}>{fmtInt(totals.tb_cur_prod_num)}</td>
+                    <td style={{ ...tfStyle(totals.tb_cur_first_grade), color: '#6ee7b7' }}>{fmtInt(totals.tb_cur_first_grade)}</td>
+                    <td style={{ ...tfStyle(totals.tb_cur_second_grade), color: '#fcd34d' }}>{fmtInt(totals.tb_cur_second_grade)}</td>
+                    <td style={{ ...tfStyle(totals.tb_cur_third_grade), color: '#fca5a5' }}>{fmtInt(totals.tb_cur_third_grade)}</td>
+                    <td style={{ ...tfStyle(totals.tb_cur_first_grade_pct), color: '#34d399' }}>{`${Number(totals.tb_cur_first_grade_pct || 0).toFixed(2)}%`}</td>
                     <td style={{ ...tfStyle(totals.tb_cur_avg_prod), borderRight: '2px solid #334155' }}>{totals.tb_cur_avg_prod || '-'}</td>
 
                     {/* TUBE PACKING */}
