@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Navbar from '@/components/Navbar';
 import { apiGet, apiPost } from '@/lib/api';
 
@@ -38,6 +38,24 @@ export default function AutoTyreProduction() {
   const [tyreQuery, setTyreQuery] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [recentQuery, setRecentQuery] = useState('');
+  const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setDropdownOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, []);
 
   async function fetchTyres() {
     const data = await apiGet('/stock/tyres/');
@@ -63,7 +81,7 @@ export default function AutoTyreProduction() {
     const q = tyreQuery.trim().toLowerCase();
     if (!q) return tyres;
     return tyres.filter((t) =>
-      `${t.tyre || ''} ${t.pattern || ''} ${t.type || ''}`.toLowerCase().includes(q)
+      `${t.sku || ''} ${t.tyre || ''} ${t.pattern || ''} ${t.type || ''}`.toLowerCase().includes(q)
     );
   }, [tyres, tyreQuery]);
 
@@ -77,7 +95,7 @@ export default function AutoTyreProduction() {
     if (!q) return recent;
     return recent.filter((item) => {
       const label = item.tyre_item
-        ? `${item.tyre_item.tyre} ${item.tyre_item.pattern} ${item.tyre_item.type}`
+        ? `${item.tyre_item.sku || ''} ${item.tyre_item.tyre} ${item.tyre_item.pattern} ${item.tyre_item.type}`
         : '';
       return `${label} ${item.date}`.toLowerCase().includes(q);
     });
@@ -195,7 +213,7 @@ export default function AutoTyreProduction() {
 
             <form onSubmit={handleSubmit} className="space-y-5">
               {/* Tyre Selector */}
-              <div className="relative">
+              <div className="relative" ref={dropdownRef}>
                 <label className="block text-xs font-medium text-slate-600 mb-1.5">
                   Auto Tyre *
                 </label>
@@ -210,11 +228,18 @@ export default function AutoTyreProduction() {
                 >
                   {selectedTyre ? (
                     <div className="min-w-0">
-                      <div className="font-semibold text-sm text-slate-900 truncate">
-                        {selectedTyre.tyre}{' '}
-                        <span className="text-blue-600">{selectedTyre.pattern}</span>
+                      <div className="font-semibold text-sm text-slate-900 truncate flex items-center gap-2">
+                        {selectedTyre.sku && (
+                          <span className="shrink-0 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/70 font-mono text-[11px] font-bold">
+                            {selectedTyre.sku}
+                          </span>
+                        )}
+                        <span className="truncate">
+                          {selectedTyre.tyre}{' '}
+                          <span className="text-blue-600">{selectedTyre.pattern}</span>
+                        </span>
                       </div>
-                      <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
+                      <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
                         <span className="px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700 font-medium">
                           {selectedTyre.type}
                         </span>
@@ -236,7 +261,7 @@ export default function AutoTyreProduction() {
                     <div className="p-2 border-b border-slate-100 bg-slate-50">
                       <input
                         type="text"
-                        placeholder="Search tyre size or pattern..."
+                        placeholder="Search by code, size or pattern..."
                         value={tyreQuery}
                         onChange={(e) => setTyreQuery(e.target.value)}
                         autoFocus
@@ -255,17 +280,24 @@ export default function AutoTyreProduction() {
                               setDropdownOpen(false);
                               setTyreQuery('');
                             }}
-                            className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 cursor-pointer ${
+                            className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50 cursor-pointer ${
                               active ? 'bg-blue-50/70' : ''
                             }`}
                           >
-                            <div>
-                              <div className="text-sm font-medium text-slate-900">
-                                {t.tyre} <span className="text-blue-600">{t.pattern}</span>
+                            <div className="min-w-0">
+                              <div className="text-sm font-medium text-slate-900 flex items-center gap-2">
+                                {t.sku && (
+                                  <span className="shrink-0 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[11px] font-semibold">
+                                    {t.sku}
+                                  </span>
+                                )}
+                                <span className="truncate">
+                                  {t.tyre} <span className="text-blue-600">{t.pattern}</span>
+                                </span>
                               </div>
-                              <div className="text-xs text-slate-500">{t.type}</div>
+                              <div className="text-xs text-slate-500 mt-0.5">{t.type}</div>
                             </div>
-                            <span className="text-xs font-medium px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 tabular-nums">
+                            <span className="shrink-0 text-xs font-medium px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 tabular-nums">
                               {fNum(t.stock)} pcs
                             </span>
                           </button>
@@ -303,12 +335,14 @@ export default function AutoTyreProduction() {
                   <div className="flex items-center h-10 rounded-lg border border-blue-200 bg-blue-50/30 focus-within:bg-white focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-600/15 px-3">
                     <input
                       type="number"
+                      min="0"
                       name="all_curing"
                       value={form.all_curing}
                       onChange={handleChange}
+                      onFocus={(e) => e.target.select()}
                       required
                       placeholder="0"
-                      className="w-full bg-transparent text-sm font-semibold tabular-nums text-slate-900 outline-none"
+                      className="w-full min-w-0 bg-transparent text-sm font-semibold tabular-nums text-slate-900 outline-none"
                     />
                     <span className="text-xs text-slate-400 ml-2">pcs</span>
                   </div>
@@ -339,12 +373,15 @@ export default function AutoTyreProduction() {
                       >
                         <input
                           type={f.type || 'number'}
+                          min={f.type === 'text' ? undefined : '0'}
+                          inputMode={f.type === 'text' ? 'decimal' : 'numeric'}
                           name={f.name}
                           value={form[f.name]}
                           onChange={handleChange}
+                          onFocus={(e) => e.target.select()}
                           required={f.required}
                           placeholder={f.placeholder || '0'}
-                          className={`w-full bg-transparent text-sm tabular-nums outline-none ${
+                          className={`w-full min-w-0 bg-transparent text-sm tabular-nums outline-none ${
                             f.highlight ? 'font-bold text-emerald-800' : 'text-slate-900'
                           }`}
                         />
@@ -400,12 +437,12 @@ export default function AutoTyreProduction() {
               <table className="w-full text-sm border-collapse">
                 <thead>
                   <tr className="bg-slate-50/80 text-xs font-semibold text-slate-500 border-b border-slate-200/80">
-                    <th className="px-5 py-3 text-left">Date</th>
-                    <th className="px-4 py-3 text-left">Tyre</th>
-                    <th className="px-4 py-3 text-right tabular-nums">Curing</th>
-                    <th className="px-4 py-3 text-right tabular-nums">A / B / C</th>
-                    <th className="px-4 py-3 text-right tabular-nums">Packing</th>
-                    <th className="px-5 py-3 text-right tabular-nums">Loose</th>
+                    <th className="bg-transparent px-5 py-3 text-left">Date</th>
+                    <th className="bg-transparent px-4 py-3 text-left">Tyre</th>
+                    <th className="bg-transparent px-4 py-3 text-right tabular-nums">Curing</th>
+                    <th className="bg-transparent px-4 py-3 text-right tabular-nums">A / B / C</th>
+                    <th className="bg-transparent px-4 py-3 text-right tabular-nums">Packing</th>
+                    <th className="bg-transparent px-5 py-3 text-right tabular-nums">Loose</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -416,7 +453,12 @@ export default function AutoTyreProduction() {
                       </td>
                       <td className="px-4 py-3.5">
                         {item.tyre_item ? (
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {item.tyre_item.sku && (
+                              <span className="text-[11px] font-mono font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/70">
+                                {item.tyre_item.sku}
+                              </span>
+                            )}
                             <span className="font-medium text-slate-900">
                               {item.tyre_item.tyre}{' '}
                               <span className="text-blue-600">{item.tyre_item.pattern}</span>
