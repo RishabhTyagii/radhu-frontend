@@ -3,11 +3,39 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
-import { apiGet } from '@/lib/api';
+import { apiGet, apiFetch } from '@/lib/api';
 
 export default function HRMSDashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [exportMonth, setExportMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [downloadingMonthly, setDownloadingMonthly] = useState(false);
+
+  const handleDownloadMonthlyData = async () => {
+    if (!exportMonth) return;
+    try {
+      setDownloadingMonthly(true);
+      const res = await apiFetch(`/hrms/export-monthly-data/?month=${exportMonth}`);
+      if (!res || !res.ok) {
+        alert('Failed to download Monthly Data Excel. Please try again.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `HRMS_Monthly_Data_${exportMonth}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Monthly Excel download error:', err);
+      alert('Error downloading Monthly Excel file.');
+    } finally {
+      setDownloadingMonthly(false);
+    }
+  };
 
   useEffect(() => {
     async function fetchDashboard() {
@@ -94,6 +122,62 @@ export default function HRMSDashboard() {
               <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: 0 }}>Auto-calculate monthly payroll & print payslips</p>
             </div>
           </Link>
+        </div>
+
+        {/* Download Monthly Data (All Departments Excel) */}
+        <div
+          className="card"
+          style={{
+            marginBottom: '24px',
+            padding: '20px 24px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '16px',
+            background: 'linear-gradient(90deg, #ffffff 0%, #f0f9ff 100%)',
+            border: '1px solid #bae6fd',
+          }}
+        >
+          <div>
+            <h3 style={{ margin: '0 0 4px', fontSize: '1.05rem', fontWeight: 700, color: '#0f172a' }}>
+              📊 Download Monthly Data (All Departments Excel)
+            </h3>
+            <p style={{ margin: 0, fontSize: '0.85rem', color: '#475569' }}>
+              Select month to export complete Excel workbook with all departments, daily wages, total production, OT &amp; salary.
+            </p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <input
+              type="month"
+              value={exportMonth}
+              onChange={(e) => setExportMonth(e.target.value)}
+              style={{
+                padding: '9px 12px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                fontSize: '0.9rem',
+                fontWeight: 600,
+                background: '#ffffff',
+                color: '#0f172a',
+              }}
+            />
+            <button
+              type="button"
+              onClick={handleDownloadMonthlyData}
+              disabled={downloadingMonthly || !exportMonth}
+              className="btn btn-primary"
+              style={{
+                background: downloadingMonthly ? '#94a3b8' : '#0284c7',
+                border: 'none',
+                fontWeight: 700,
+                padding: '10px 18px',
+                cursor: downloadingMonthly ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {downloadingMonthly ? 'Generating Excel...' : '📥 Download Monthly Data'}
+            </button>
+          </div>
         </div>
 
         <div className="grid-2">

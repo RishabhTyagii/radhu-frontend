@@ -419,6 +419,32 @@ export default function HRMSSalary() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [downloadingExcel, setDownloadingExcel] = useState(false);
+  const [downloadingMonthlyData, setDownloadingMonthlyData] = useState(false);
+
+  const handleDownloadMonthlyData = async () => {
+    try {
+      setDownloadingMonthlyData(true);
+      const res = await apiFetch(`/hrms/export-monthly-data/?month=${selectedMonth}`);
+      if (!res || !res.ok) {
+        alert('Failed to download Monthly Data Excel file. Please try again.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `HRMS_Monthly_Data_${selectedMonth}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Download error:', err);
+      alert('Error downloading Monthly Data Excel file');
+    } finally {
+      setDownloadingMonthlyData(false);
+    }
+  };
 
   const handleDownloadCyclePressExcel = async () => {
     try {
@@ -584,6 +610,14 @@ export default function HRMSSalary() {
               disabled={downloadingExcel}
             >
               {downloadingExcel ? 'Downloading…' : '📊 Cycle Press Excel'}
+            </button>
+            <button
+              onClick={handleDownloadMonthlyData}
+              className="hr-btn"
+              style={{ background: downloadingMonthlyData ? '#94a3b8' : '#0284c7', color: '#fff', border: 'none', fontWeight: 700 }}
+              disabled={downloadingMonthlyData}
+            >
+              {downloadingMonthlyData ? 'Downloading…' : '📥 Download Monthly Data'}
             </button>
           </div>
         </div>
