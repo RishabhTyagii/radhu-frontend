@@ -289,12 +289,13 @@ const SlipRenderer = ({ selectedSlip, printWages, onClose, onPrint, isBulk = fal
                 <div><span>Employee Name</span><strong>{employee.name}</strong></div>
                 <div><span>Designation</span><strong>{employee.designation || '-'}</strong></div>
                 <div><span>Department</span><strong>{employee.department_name || '-'}</strong></div>
+                <div><span>Salary Basis</span><strong>{att.salary_type === 'Dihari' || employee.salary_type === 'Dihari' ? 'Dihari (÷ 30 × Active)' : 'Monthly (÷ 26 × Paid)'}</strong></div>
               </div>
 
               <div className="mini-stats">
                 <div><b>{daysInMonth}</b><span>Month days</span></div>
                 <div><b>{totalActiveDays}</b><span>Active days</span></div>
-                <div><b>{att.total_worked_days}</b><span>Worked days</span></div>
+                <div><b>{att.total_worked_days}</b><span>{att.salary_type === 'Dihari' || employee.salary_type === 'Dihari' ? 'Payable (Active)' : 'Paid days'}</span></div>
                 <div><b>{att.total_overtime_hours}</b><span>OT hours</span></div>
               </div>
 
@@ -737,6 +738,21 @@ export default function HRMSSalary() {
                       </td>
                       <td>
                         {sal.department_name ? <span className="badge">{sal.department_name}</span> : '-'}
+                        <div style={{ marginTop: '4px' }}>
+                          <span
+                            style={{
+                              display: 'inline-block',
+                              padding: '2px 7px',
+                              borderRadius: '999px',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              background: sal.salary_type === 'Dihari' ? '#fef3c7' : '#e0e7ff',
+                              color: sal.salary_type === 'Dihari' ? '#b45309' : '#3730a3',
+                            }}
+                          >
+                            {sal.salary_type === 'Dihari' ? 'Dihari (÷30)' : 'Monthly (÷26)'}
+                          </span>
+                        </div>
                       </td>
                       <td className="r">₹{money(sal.basic_salary)}</td>
                       <td className="r">₹{money(sal.overtime_amount)}</td>

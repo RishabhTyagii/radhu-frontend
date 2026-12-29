@@ -219,6 +219,9 @@ export default function EmployeeDetailPage() {
                 <div style={{ display: "flex", gap: "10px" }}>
                   <span style={{ background: "#eff6ff", color: "#2563eb", padding: "4px 14px", borderRadius: "20px", fontSize: "0.85rem", fontWeight: 700 }}>{emp.department_name}</span>
                   <span style={{ background: "#f1f5f9", color: "#475569", padding: "4px 14px", borderRadius: "20px", fontSize: "0.85rem", fontWeight: 700 }}>{emp.designation}</span>
+                  <span style={{ background: emp.salary_type === "Dihari" ? "#fef3c7" : "#e0e7ff", color: emp.salary_type === "Dihari" ? "#b45309" : "#3730a3", padding: "4px 14px", borderRadius: "20px", fontSize: "0.85rem", fontWeight: 700 }}>
+                    {emp.salary_type === "Dihari" ? "Dihari (÷ 30 × Active Days)" : "Monthly (÷ 26 × Paid Days)"}
+                  </span>
                   <span style={{ background: emp.status === "Active" ? "#dcfce7" : "#fee2e2", color: emp.status === "Active" ? "#166534" : "#991b1b", padding: "4px 14px", borderRadius: "20px", fontSize: "0.85rem", fontWeight: 700 }}>{emp.status}</span>
                 </div>
               </div>
@@ -256,7 +259,7 @@ export default function EmployeeDetailPage() {
               {[
                 { title: "Personal Details", rows: [["Father Name", emp.father_name],["Mobile", emp.mobile],["Alt Mobile", emp.alternate_mobile],["Date of Birth", emp.dob],["Joining Date", emp.joining_date],["Address", emp.address]] },
                 { title: "Bank & Statutory", rows: [["Aadhaar", emp.aadhaar],["PAN", emp.pan],["Bank", emp.bank_name],["Account No", emp.account_number],["IFSC", emp.ifsc],["UAN", emp.uan],["ESI No", emp.esi_number]] },
-                { title: "Salary & Rates", rows: [["Basic Monthly", emp.basic_salary ? `Rs ${Number(emp.basic_salary).toLocaleString("en-IN")}` : null],["Hourly Rate", emp.hourly_rate ? `Rs ${emp.hourly_rate}/hr` : null],["OT Rate", emp.overtime_rate ? `Rs ${emp.overtime_rate}/hr` : null],["PF %", emp.pf_percent ? `${emp.pf_percent}%` : null],["ESI %", emp.esi_percent ? `${emp.esi_percent}%` : null]] }
+                { title: "Salary & Rates", rows: [["Salary Basis", emp.salary_type === "Dihari" ? "Dihari / Daily Wages (÷ 30)" : "Monthly Base (÷ 26)"],["Total / Basic Salary", emp.basic_salary ? `Rs ${Number(emp.basic_salary).toLocaleString("en-IN")}` : null],["Daily Rate", emp.basic_salary ? `Rs ${(Number(emp.basic_salary) / (emp.salary_type === "Dihari" ? 30 : 26)).toFixed(2)}/day` : null],["Hourly Rate", emp.hourly_rate ? `Rs ${emp.hourly_rate}/hr` : null],["OT Rate", emp.overtime_rate ? `Rs ${emp.overtime_rate}/hr` : null],["PF %", emp.pf_percent ? `${emp.pf_percent}%` : null],["ESI %", emp.esi_percent ? `${emp.esi_percent}%` : null]] }
               ].map(({ title, rows }) => (
                 <div key={title} style={{ background: "#fff", borderRadius: "16px", padding: "24px", boxShadow: "0 4px 20px rgba(0,0,0,0.05)" }}>
                   <h2 style={{ fontSize: "1.1rem", fontWeight: 800, color: "#1e293b", margin: "0 0 16px", paddingBottom: "12px", borderBottom: "2px solid #f1f5f9" }}>{title}</h2>

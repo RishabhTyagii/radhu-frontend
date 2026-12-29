@@ -36,6 +36,7 @@ export default function HRMEmployees() {
     ifsc: '',
     uan: '',
     esi_number: '',
+    salary_type: 'Monthly',
     basic_salary: '18000',
     hourly_rate: '0',
     overtime_rate: '100',
@@ -95,6 +96,7 @@ export default function HRMEmployees() {
         ifsc: '',
         uan: '',
         esi_number: '',
+        salary_type: 'Monthly',
         basic_salary: '18000',
         hourly_rate: '0',
         overtime_rate: '100',
@@ -135,6 +137,7 @@ export default function HRMEmployees() {
       ifsc: emp.ifsc || '',
       uan: emp.uan || '',
       esi_number: emp.esi_number || '',
+      salary_type: emp.salary_type || 'Monthly',
       basic_salary: emp.basic_salary || '0',
       hourly_rate: emp.hourly_rate || '0',
       overtime_rate: emp.overtime_rate || '0',
@@ -168,6 +171,32 @@ export default function HRMEmployees() {
     if (res) {
       setMessage({ type: 'success', text: `Employee "${emp.name}" deleted.` });
       fetchData();
+    }
+  };
+
+  const handleToggleSalaryType = async (emp) => {
+    const nextType = emp.salary_type === 'Dihari' ? 'Monthly' : 'Dihari';
+    const res = await apiPatch(`/hrms/employees/${emp.id}/`, { salary_type: nextType });
+    if (res && res.ok) {
+      setEmployees((prev) => prev.map((e) => (e.id === emp.id ? { ...e, salary_type: nextType } : e)));
+    } else {
+      alert('Failed to update salary basis.');
+    }
+  };
+
+  const handleBulkDeptSalaryType = async (targetType) => {
+    if (!deptFilter) return;
+    const deptName = departments.find((d) => String(d.id) === String(deptFilter))?.name || 'selected department';
+    if (!confirm(`Set all active employees in "${deptName}" to ${targetType === 'Dihari' ? 'Dihari (÷30 × Active Days)' : 'Monthly (÷26 × Paid Days)'}?`)) return;
+    const res = await apiPost('/hrms/employees/bulk-salary-type/', {
+      department_id: deptFilter,
+      salary_type: targetType,
+    });
+    if (res && res.ok) {
+      setMessage({ type: 'success', text: `Updated ${res.data.updated} employees in ${deptName} to ${targetType}.` });
+      fetchData();
+    } else {
+      alert('Failed to bulk update salary basis.');
     }
   };
 
@@ -383,7 +412,18 @@ export default function HRMEmployees() {
                 </h3>
                 <div className="grid-3">
                   <div className="form-group">
-                    <label className="form-label">Basic Monthly Salary (₹) *</label>
+                    <label className="form-label">Salary Calculation Basis *</label>
+                    <select
+                      className="form-select"
+                      value={formData.salary_type}
+                      onChange={(e) => setFormData({ ...formData, salary_type: e.target.value })}
+                    >
+                      <option value="Monthly">Monthly (Salary ÷ 26 × Paid Days + CL/EL/Hol)</option>
+                      <option value="Dihari">Dihari / Daily Wages (Salary ÷ 30 × Active Days)</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Total / Basic Monthly Salary (₹) *</label>
                     <input
                       type="number"
                       step="0.01"
@@ -538,7 +578,7 @@ export default function HRMEmployees() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            <div>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
               <select
                 className="form-select"
                 value={deptFilter}
@@ -549,6 +589,26 @@ export default function HRMEmployees() {
                   <option key={d.id} value={d.id}>{d.name}</option>
                 ))}
               </select>
+              {deptFilter && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleBulkDeptSalaryType('Monthly')}
+                    className="btn"
+                    style={{ background: '#e0e7ff', color: '#3730a3', border: '1px solid #c7d2fe', fontSize: '0.78rem', fontWeight: 700, padding: '8px 12px' }}
+                  >
+                    Set Dept → Monthly (÷26)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleBulkDeptSalaryType('Dihari')}
+                    className="btn"
+                    style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', fontSize: '0.78rem', fontWeight: 700, padding: '8px 12px' }}
+                  >
+                    Set Dept → Dihari (÷30)
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
@@ -565,6 +625,7 @@ export default function HRMEmployees() {
                     <th>Department</th>
                     <th>Designation</th>
                     <th>Type</th>
+                    <th>Salary Basis</th>
                     <th style={{ textAlign: 'right' }}>Basic Salary</th>
                     <th style={{ textAlign: 'right' }}>OT Rate</th>
                     <th>Status</th>
@@ -580,6 +641,25 @@ export default function HRMEmployees() {
                       <td>{emp.department_name || '—'}</td>
                       <td>{emp.designation || '—'}</td>
                       <td><span className="badge blue">{emp.employee_type}</span></td>
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleSalaryType(emp)}
+                          title="Click to switch between Monthly (÷26) and Dihari (÷30)"
+                          style={{
+                            cursor: 'pointer',
+                            border: 'none',
+                            borderRadius: '999px',
+                            padding: '4px 10px',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            background: emp.salary_type === 'Dihari' ? '#fef3c7' : '#e0e7ff',
+                            color: emp.salary_type === 'Dihari' ? '#b45309' : '#3730a3',
+                          }}
+                        >
+                          {emp.salary_type === 'Dihari' ? 'Dihari (÷30)' : 'Monthly (÷26)'}
+                        </button>
+                      </td>
                       <td style={{ textAlign: 'right', fontWeight: 600 }}>₹{Number(emp.basic_salary).toLocaleString('en-IN')}</td>
                       <td style={{ textAlign: 'right', color: '#16a34a' }}>₹{emp.overtime_rate}/hr</td>
                       <td><span className="badge green">{emp.status}</span></td>
@@ -758,7 +838,18 @@ export default function HRMEmployees() {
                   </h3>
                   <div className="grid-3">
                     <div className="form-group">
-                      <label className="form-label">Basic Monthly Salary (₹) *</label>
+                      <label className="form-label">Salary Calculation Basis *</label>
+                      <select
+                        className="form-select"
+                        value={editFormData.salary_type || 'Monthly'}
+                        onChange={(e) => setEditFormData({ ...editFormData, salary_type: e.target.value })}
+                      >
+                        <option value="Monthly">Monthly (Salary ÷ 26 × Paid Days + CL/EL/Hol)</option>
+                        <option value="Dihari">Dihari / Daily Wages (Salary ÷ 30 × Active Days)</option>
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Total / Basic Monthly Salary (₹) *</label>
                       <input
                         type="number"
                         step="0.01"
