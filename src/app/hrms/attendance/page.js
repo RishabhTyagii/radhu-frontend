@@ -4,6 +4,11 @@ import { useState, useEffect, useRef } from 'react';
 import Navbar from '@/components/Navbar';
 import { apiGet, apiPost } from '@/lib/api';
 
+const getLocalTodayStr = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
 const isValidDateStr = (dateStr) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return false;
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -15,8 +20,14 @@ const isValidDateStr = (dateStr) => {
 export default function HRMSAttendance() {
   const [employees, setEmployees] = useState([]);
   const [departments, setDepartments] = useState([]);
-  const todayStr = new Date().toISOString().split('T')[0];
-  const [date, setDate] = useState(todayStr);
+  const todayStr = getLocalTodayStr();
+  const [date, setDate] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const param = new URLSearchParams(window.location.search).get('date');
+      if (isValidDateStr(param)) return param;
+    }
+    return todayStr;
+  });
   const [attendanceMap, setAttendanceMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -39,6 +50,13 @@ export default function HRMSAttendance() {
 
   useEffect(() => {
     if (!isValidDateStr(date)) return;
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('date') !== date) {
+        url.searchParams.set('date', date);
+        window.history.replaceState({}, '', url.toString());
+      }
+    }
     const timer = setTimeout(() => {
       fetchData(date);
     }, 180);
@@ -48,6 +66,8 @@ export default function HRMSAttendance() {
   async function fetchData(targetDate = date) {
     if (!isValidDateStr(targetDate)) return;
     const reqId = ++fetchReqIdRef.current;
+    loadedDateRef.current = '';
+    setAttendanceMap({});
     setLoading(true);
     setLoadError(null);
 

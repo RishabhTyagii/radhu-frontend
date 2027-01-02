@@ -11,14 +11,23 @@ const isValidMonthStr = (mStr) => {
   return y >= 2020 && y <= 2035 && m >= 1 && m <= 12;
 };
 
+const getLocalCurrentMonth = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+};
+
 export default function MonthlyRegister() {
   const [departments, setDepartments] = useState([]);
   const [deptId, setDeptId] = useState('');
   
-  // Default to current month YYYY-MM
-  const d = new Date();
-  const defMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  const [month, setMonth] = useState(defMonth);
+  // Default to URL param or current local month YYYY-MM
+  const [month, setMonth] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const mParam = new URLSearchParams(window.location.search).get('month');
+      if (isValidMonthStr(mParam)) return mParam;
+    }
+    return getLocalCurrentMonth();
+  });
   
   const [employees, setEmployees] = useState([]);
   const [attendanceData, setAttendanceData] = useState({});
@@ -28,6 +37,7 @@ export default function MonthlyRegister() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
   const fetchReqIdRef = useRef(0);
+  const loadedKeyRef = useRef('');
 
   // Generate days based on month
   const [days, setDays] = useState([]);
@@ -38,6 +48,12 @@ export default function MonthlyRegister() {
 
   useEffect(() => {
     if (!deptId || !isValidMonthStr(month)) return;
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('month', month);
+      url.searchParams.set('department_id', String(deptId));
+      window.history.replaceState({}, '', url.toString());
+    }
     const timer = setTimeout(() => {
       fetchMonthlyData(month, deptId);
     }, 200);
@@ -46,15 +62,27 @@ export default function MonthlyRegister() {
 
   async function fetchDepartments() {
     const res = await apiGet('/hrms/departments/');
-    if (res) {
+    if (res && Array.isArray(res)) {
       setDepartments(res);
-      if (res.length > 0) setDeptId(res[0].id);
+      if (res.length > 0) {
+        let initialDept = res[0].id;
+        if (typeof window !== 'undefined') {
+          const dParam = new URLSearchParams(window.location.search).get('department_id');
+          if (dParam && res.some((x) => String(x.id) === String(dParam))) {
+            initialDept = dParam;
+          }
+        }
+        setDeptId(initialDept);
+      }
     }
   }
 
   async function fetchMonthlyData(targetMonth = month, targetDeptId = deptId) {
     if (!isValidMonthStr(targetMonth) || !targetDeptId) return;
     const reqId = ++fetchReqIdRef.current;
+    loadedKeyRef.current = '';
+    setEmployees([]);
+    setAttendanceData({});
     setLoading(true);
     setLoadError(null);
     const y = parseInt(targetMonth.split('-')[0]);
@@ -97,6 +125,7 @@ export default function MonthlyRegister() {
         }
       });
     }
+    loadedKeyRef.current = `${targetMonth}|${targetDeptId}`;
     setAttendanceData(map);
     if (res.active_days_map) setActiveDaysMap(res.active_days_map);
     setLoading(false);
@@ -116,6 +145,11 @@ export default function MonthlyRegister() {
   };
 
   const saveAll = async () => {
+    const expectedKey = `${month}|${deptId}`;
+    if (saving || loading || loadError || !isValidMonthStr(month) || loadedKeyRef.current !== expectedKey) {
+      setMessage({ type: 'error', text: 'Pehle sahi month aur department load hone dein.' });
+      return;
+    }
     setSaving(true);
     setMessage(null);
     const entries = [];
@@ -191,7 +225,7 @@ export default function MonthlyRegister() {
             <select className="form-select" value={deptId} onChange={e => setDeptId(e.target.value)}>
               {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
-            <button onClick={saveAll} className="btn btn-success" disabled={saving || loading || !!loadError}>
+            <button onClick={saveAll} className="btn btn-success" disabled={saving || loading || !!loadError || loadedKeyRef.current !== `${month}|${deptId}`}>
               {saving ? 'Saving...' : 'Save Register'}
             </button>
           </div>
