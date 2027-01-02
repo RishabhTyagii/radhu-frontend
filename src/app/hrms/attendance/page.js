@@ -1,77 +1,105 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Navbar from '@/components/Navbar';
 import { apiGet, apiPost } from '@/lib/api';
+
+const isValidDateStr = (dateStr) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return false;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (y < 2020 || y > 2035 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+};
 
 export default function HRMSAttendance() {
   const [employees, setEmployees] = useState([]);
   const [departments, setDepartments] = useState([]);
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const todayStr = new Date().toISOString().split('T')[0];
+  const [date, setDate] = useState(todayStr);
   const [attendanceMap, setAttendanceMap] = useState({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
 
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
+  const fetchReqIdRef = useRef(0);
+  const loadedDateRef = useRef('');
 
   const isSundayDate = (dateStr) => {
-    if (!dateStr) return false;
+    if (!isValidDateStr(dateStr)) return false;
     const [y, m, d] = dateStr.split('-').map(Number);
     const dt = new Date(y, m - 1, d);
     return dt.getDay() === 0;
   };
 
+  const isFutureDate = isValidDateStr(date) && date > todayStr;
+
   useEffect(() => {
-    fetchData();
+    if (!isValidDateStr(date)) return;
+    const timer = setTimeout(() => {
+      fetchData(date);
+    }, 180);
+    return () => clearTimeout(timer);
   }, [date]);
 
-  async function fetchData() {
+  async function fetchData(targetDate = date) {
+    if (!isValidDateStr(targetDate)) return;
+    const reqId = ++fetchReqIdRef.current;
     setLoading(true);
+    setLoadError(null);
+
     const [empRes, attRes, deptRes] = await Promise.all([
       apiGet('/hrms/employees/?status=Active'),
-      apiGet(`/hrms/attendance/?date=${date}`),
+      apiGet(`/hrms/attendance/?date=${targetDate}`),
       apiGet('/hrms/departments/'),
     ]);
 
-    if (empRes) setEmployees(empRes);
-    if (deptRes) setDepartments(deptRes);
+    // Ignore stale responses if the user switched dates while this request was in flight
+    if (reqId !== fetchReqIdRef.current) return;
 
-    const savedMap = {};
-    if (attRes && attRes.attendance) {
-      attRes.attendance.forEach((a) => {
-        savedMap[a.employee] = {
-          status: a.status,
-          working_hours: a.working_hours,
-          overtime_hours: a.overtime_hours,
-          remarks: a.remarks || '',
-          leave_type: a.leave_type || '',
-        };
-      });
+    if (!Array.isArray(empRes) || !attRes || !Array.isArray(attRes.attendance)) {
+      setLoadError(`Attendance data load nahi hua (${targetDate}). Kripya reload karein — Save disable rakha gaya hai taaki purana data delete na ho.`);
+      setLoading(false);
+      return;
     }
 
-    const isSunday = isSundayDate(date);
+    setEmployees(empRes);
+    if (Array.isArray(deptRes)) setDepartments(deptRes);
+
+    const savedMap = {};
+    attRes.attendance.forEach((a) => {
+      savedMap[a.employee] = {
+        status: a.status,
+        working_hours: a.working_hours,
+        overtime_hours: a.overtime_hours,
+        remarks: a.remarks || '',
+        leave_type: a.leave_type || '',
+      };
+    });
+
+    const isSunday = isSundayDate(targetDate);
     const defaultStatus = isSunday ? 'Week Off' : 'Absent';
     const defaultRemarks = isSunday ? 'Sunday / Weekly Off' : '';
 
     const map = {};
-    if (empRes) {
-      empRes.forEach((e) => {
-        if (savedMap[e.id]) {
-          map[e.id] = savedMap[e.id];
-        } else {
-          map[e.id] = {
-            status: defaultStatus,
-            working_hours: '0',
-            overtime_hours: '0',
-            leave_type: '',
-            remarks: defaultRemarks,
-          };
-        }
-      });
-    }
+    empRes.forEach((e) => {
+      if (savedMap[e.id]) {
+        map[e.id] = savedMap[e.id];
+      } else {
+        map[e.id] = {
+          status: defaultStatus,
+          working_hours: '0',
+          overtime_hours: '0',
+          leave_type: '',
+          remarks: defaultRemarks,
+        };
+      }
+    });
 
+    loadedDateRef.current = targetDate;
     setAttendanceMap(map);
     setLoading(false);
   }
@@ -105,6 +133,10 @@ export default function HRMSAttendance() {
   };
 
   const handleSaveBulk = async () => {
+    if (saving || loading || loadError || !isValidDateStr(date) || loadedDateRef.current !== date) {
+      setMessage({ type: 'error', text: 'Pehle sahi date ki attendance load hone dein.' });
+      return;
+    }
     setSaving(true);
     setMessage(null);
 
@@ -117,6 +149,9 @@ export default function HRMSAttendance() {
       remarks: attendanceMap[e.id]?.remarks || '',
     }));
 
+    const presentCnt = entries.filter((x) => x.status === 'Present').length;
+    const absentCnt = entries.filter((x) => x.status === 'Absent').length;
+
     const res = await apiPost('/hrms/attendance/bulk/', {
       date,
       entries,
@@ -124,10 +159,14 @@ export default function HRMSAttendance() {
     setSaving(false);
 
     if (res && res.ok) {
-      setMessage({ type: 'success', text: `Attendance saved for ${date} (${res.count} employees)!` });
-      fetchData();
+      const savedCount = res.data?.count ?? entries.length;
+      setMessage({
+        type: 'success',
+        text: `Attendance saved for ${date}: ${savedCount} employees (${presentCnt} Present, ${absentCnt} Absent)!`,
+      });
+      fetchData(date);
     } else {
-      setMessage({ type: 'error', text: 'Failed to save attendance' });
+      setMessage({ type: 'error', text: res?.data?.error || 'Failed to save attendance' });
     }
   };
 
@@ -225,11 +264,24 @@ export default function HRMSAttendance() {
             <button onClick={markAllWeekOff} className="btn" style={{ background: '#ede9fe', color: '#6d28d9', fontWeight: 600 }}>
               Mark Filtered Week Off
             </button>
-            <button onClick={handleSaveBulk} className="btn btn-success" disabled={saving}>
+            <button onClick={handleSaveBulk} className="btn btn-success" disabled={saving || loading || !!loadError || loadedDateRef.current !== date}>
               {saving ? 'Saving...' : 'Save Attendance Sheet'}
             </button>
           </div>
         </div>
+
+        {isFutureDate && (
+          <div className="message" style={{ marginBottom: '14px', background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', padding: '12px 16px', borderRadius: '8px', fontWeight: 600 }}>
+            Warning: Aapne FUTURE date ({date}) select ki hai! Save karne se pehle month/year check kar lein (jaise December 2026 ke bajay January 2027 na ho).
+          </div>
+        )}
+
+        {loadError && (
+          <div className="message error" style={{ marginBottom: '14px', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+            <span>{loadError}</span>
+            <button onClick={() => fetchData(date)} className="btn btn-outline" style={{ padding: '4px 12px', fontSize: '0.85rem' }}>Retry</button>
+          </div>
+        )}
 
         {message && <div className={`message ${message.type}`} style={{ marginBottom: '20px' }}>{message.text}</div>}
 

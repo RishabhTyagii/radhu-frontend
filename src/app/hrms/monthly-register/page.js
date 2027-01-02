@@ -1,9 +1,15 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Navbar from '@/components/Navbar';
 import { apiGet, apiPost } from '@/lib/api';
 import Link from 'next/link';
+
+const isValidMonthStr = (mStr) => {
+  if (!/^\d{4}-\d{2}$/.test(mStr || '')) return false;
+  const [y, m] = mStr.split('-').map(Number);
+  return y >= 2020 && y <= 2035 && m >= 1 && m <= 12;
+};
 
 export default function MonthlyRegister() {
   const [departments, setDepartments] = useState([]);
@@ -18,8 +24,10 @@ export default function MonthlyRegister() {
   const [attendanceData, setAttendanceData] = useState({});
   const [activeDaysMap, setActiveDaysMap] = useState({});
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
+  const fetchReqIdRef = useRef(0);
 
   // Generate days based on month
   const [days, setDays] = useState([]);
@@ -29,9 +37,11 @@ export default function MonthlyRegister() {
   }, []);
 
   useEffect(() => {
-    if (deptId && month) {
-      fetchMonthlyData();
-    }
+    if (!deptId || !isValidMonthStr(month)) return;
+    const timer = setTimeout(() => {
+      fetchMonthlyData(month, deptId);
+    }, 200);
+    return () => clearTimeout(timer);
   }, [deptId, month]);
 
   async function fetchDepartments() {
@@ -42,44 +52,53 @@ export default function MonthlyRegister() {
     }
   }
 
-  async function fetchMonthlyData() {
+  async function fetchMonthlyData(targetMonth = month, targetDeptId = deptId) {
+    if (!isValidMonthStr(targetMonth) || !targetDeptId) return;
+    const reqId = ++fetchReqIdRef.current;
     setLoading(true);
-    const y = parseInt(month.split('-')[0]);
-    const m = parseInt(month.split('-')[1]);
+    setLoadError(null);
+    const y = parseInt(targetMonth.split('-')[0]);
+    const m = parseInt(targetMonth.split('-')[1]);
     const daysInMonth = new Date(y, m, 0).getDate();
     const tempDays = [];
     for(let i=1; i<=daysInMonth; i++) {
       tempDays.push(String(i).padStart(2, '0'));
     }
-    setDays(tempDays);
 
-    const res = await apiGet(`/hrms/attendance/monthly/?month=${month}&department_id=${deptId}`);
-    if (res && res.employees) {
-      setEmployees(res.employees);
-      
-      const map = {};
-      res.employees.forEach(e => {
-        map[e.id] = {};
-        tempDays.forEach(d => {
-           map[e.id][d] = { status: '', ot: '' };
-        });
-      });
+    const res = await apiGet(`/hrms/attendance/monthly/?month=${targetMonth}&department_id=${targetDeptId}`);
+    if (reqId !== fetchReqIdRef.current) return;
 
-      if (res.attendance) {
-        res.attendance.forEach(a => {
-          const empId = a.employee_id ?? a.employee;
-          const dStr = String(a.date.split('-')[2]).padStart(2, '0');
-          if (map[empId] && map[empId][dStr] !== undefined) {
-            map[empId][dStr] = {
-              status: a.leave_type ? a.leave_type : (a.status === 'Present' ? 'P' : a.status === 'Absent' ? 'A' : a.status === 'Half Day' ? 'HD' : a.status === 'Holiday' ? 'H' : a.status === 'Week Off' ? 'W' : ''),
-              ot: a.overtime_hours > 0 ? String(parseFloat(a.overtime_hours)) : ''
-            };
-          }
-        });
-      }
-      setAttendanceData(map);
-      if (res.active_days_map) setActiveDaysMap(res.active_days_map);
+    if (!res || !Array.isArray(res.employees)) {
+      setLoadError(`Monthly register load nahi hua (${targetMonth}). Kripya Retry karein.`);
+      setLoading(false);
+      return;
     }
+
+    setDays(tempDays);
+    setEmployees(res.employees);
+      
+    const map = {};
+    res.employees.forEach(e => {
+      map[e.id] = {};
+      tempDays.forEach(d => {
+         map[e.id][d] = { status: '', ot: '' };
+      });
+    });
+
+    if (res.attendance) {
+      res.attendance.forEach(a => {
+        const empId = a.employee_id ?? a.employee;
+        const dStr = String(a.date.split('-')[2]).padStart(2, '0');
+        if (map[empId] && map[empId][dStr] !== undefined) {
+          map[empId][dStr] = {
+            status: a.leave_type ? a.leave_type : (a.status === 'Present' ? 'P' : a.status === 'Absent' ? 'A' : a.status === 'Half Day' ? 'HD' : a.status === 'Holiday' ? 'H' : a.status === 'Week Off' ? 'W' : ''),
+            ot: a.overtime_hours > 0 ? String(parseFloat(a.overtime_hours)) : ''
+          };
+        }
+      });
+    }
+    setAttendanceData(map);
+    if (res.active_days_map) setActiveDaysMap(res.active_days_map);
     setLoading(false);
   }
 
@@ -172,11 +191,18 @@ export default function MonthlyRegister() {
             <select className="form-select" value={deptId} onChange={e => setDeptId(e.target.value)}>
               {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
-            <button onClick={saveAll} className="btn btn-success" disabled={saving || loading}>
+            <button onClick={saveAll} className="btn btn-success" disabled={saving || loading || !!loadError}>
               {saving ? 'Saving...' : 'Save Register'}
             </button>
           </div>
         </div>
+
+        {loadError && (
+          <div className="message error" style={{ marginBottom: '10px', padding: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>{loadError}</span>
+            <button onClick={() => fetchMonthlyData(month, deptId)} className="btn btn-outline" style={{ padding: '4px 12px' }}>Retry</button>
+          </div>
+        )}
 
         {message && <div className={`message ${message.type}`} style={{ marginBottom: '10px', padding: '10px' }}>{message.text}</div>}
 
