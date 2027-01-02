@@ -1,7 +1,20 @@
 'use client';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Navbar from '@/components/Navbar';
 import { apiGet, apiPost, apiDelete } from '@/lib/api';
+
+const getLocalTodayStr = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
+const isValidDateStr = (dateStr) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return false;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (y < 2020 || y > 2035 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+};
 
 // ─── Design Tokens ───
 const theme = {
@@ -163,7 +176,7 @@ export default function RawMaterialTallyPage() {
   const [filterTo, setFilterTo] = useState('');
 
   // Daily Stock Sheet State (Dual-Column Factory Matrix)
-  const [sheetDate, setSheetDate] = useState('2026-10-22');
+  const [sheetDate, setSheetDate] = useState(() => getLocalTodayStr());
   const [sheetData, setSheetData] = useState(null);
   const [loadingSheet, setLoadingSheet] = useState(false);
   const [savingSheet, setSavingSheet] = useState(false);
@@ -171,6 +184,8 @@ export default function RawMaterialTallyPage() {
   const [sheetCategoryFilter, setSheetCategoryFilter] = useState('ALL');
   const [sheetStatusFilter, setSheetStatusFilter] = useState('ALL'); // ALL, IN_STOCK, MODIFIED, ZERO
   const [modifiedItems, setModifiedItems] = useState({});
+  const sheetReqIdRef = useRef(0);
+  const datewiseReqIdRef = useRef(0);
 
   const totalMatchesCount = useMemo(() => {
     if (!sheetData) return 0;
@@ -201,26 +216,31 @@ export default function RawMaterialTallyPage() {
   }, [sheetData, sheetCategoryFilter, sheetStatusFilter, sheetSearch, modifiedItems]);
 
   const fetchDailySheet = useCallback(async (targetDate) => {
+    if (!isValidDateStr(targetDate)) return;
+    const reqId = ++sheetReqIdRef.current;
     setLoadingSheet(true);
     try {
       const res = await apiGet(`/rawmaterial/daily-sheet/?date=${targetDate}`);
+      if (reqId !== sheetReqIdRef.current) return;
       if (res && res.date) {
         setSheetData(res);
-        setSheetDate(res.date);
         setModifiedItems({});
       }
     } catch (e) {
+      if (reqId !== sheetReqIdRef.current) return;
       console.error('Error fetching daily sheet:', e);
       showToast('error', 'Failed to load daily stock sheet.');
     } finally {
-      setLoadingSheet(false);
+      if (reqId === sheetReqIdRef.current) setLoadingSheet(false);
     }
   }, []);
 
   useEffect(() => {
-    if (tab === 'bulk') {
+    if (tab !== 'bulk' || !isValidDateStr(sheetDate)) return;
+    const timer = setTimeout(() => {
       fetchDailySheet(sheetDate);
-    }
+    }, 180);
+    return () => clearTimeout(timer);
   }, [tab, sheetDate, fetchDailySheet]);
 
   const handleClosingChange = (matId, opening, newCloseVal) => {
@@ -595,7 +615,7 @@ export default function RawMaterialTallyPage() {
   };
 
   // Date-wise View State
-  const [datewiseDate, setDatewiseDate] = useState('2026-10-22');
+  const [datewiseDate, setDatewiseDate] = useState(() => getLocalTodayStr());
   const [datewiseData, setDatewiseData] = useState(null);
   const [loadingDatewise, setLoadingDatewise] = useState(false);
   const [datewiseSearch, setDatewiseSearch] = useState('');
@@ -603,7 +623,7 @@ export default function RawMaterialTallyPage() {
   // Single Entry Form
   const [entryForm, setEntryForm] = useState({
     material_id: '',
-    date: new Date().toISOString().slice(0, 10),
+    date: getLocalTodayStr(),
     received_quantity: '',
     used_quantity: '',
     rate_per_unit: '',
@@ -728,28 +748,30 @@ export default function RawMaterialTallyPage() {
   }, [passbookFrom, passbookTo]);
 
   const fetchDatewiseSheet = useCallback(async (targetDate) => {
+    if (!isValidDateStr(targetDate)) return;
+    const reqId = ++datewiseReqIdRef.current;
     setLoadingDatewise(true);
     try {
       const res = await apiGet(`/rawmaterial/daily-sheet/?date=${targetDate}`);
+      if (reqId !== datewiseReqIdRef.current) return;
       if (res && res.date) {
         setDatewiseData(res);
-        setDatewiseDate(res.date);
       }
     } catch (e) {
+      if (reqId !== datewiseReqIdRef.current) return;
       showToast('error', 'Failed to load date-wise sheet.');
     } finally {
-      setLoadingDatewise(false);
+      if (reqId === datewiseReqIdRef.current) setLoadingDatewise(false);
     }
   }, []);
 
   const handleDatewiseStep = (delta) => {
-    const d = new Date(datewiseDate);
-    if (!isNaN(d.getTime())) {
-      d.setDate(d.getDate() + delta);
-      const nextStr = d.toISOString().split('T')[0];
-      setDatewiseDate(nextStr);
-      fetchDatewiseSheet(nextStr);
-    }
+    if (!isValidDateStr(datewiseDate)) return;
+    const [y, m, day] = datewiseDate.split('-').map(Number);
+    const d = new Date(y, m - 1, day);
+    d.setDate(d.getDate() + delta);
+    const nextStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    setDatewiseDate(nextStr);
   };
 
   useEffect(() => {
@@ -760,8 +782,15 @@ export default function RawMaterialTallyPage() {
     if (tab === 'ledger') fetchLedger();
     if (tab === 'forecast') fetchForecast();
     if (tab === 'passbook' && selectedPassbookMatId) fetchPassbook(selectedPassbookMatId);
-    if (tab === 'datewise') fetchDatewiseSheet(datewiseDate);
-  }, [tab, fetchLedger, fetchForecast, fetchPassbook, selectedPassbookMatId, fetchDatewiseSheet, datewiseDate]);
+  }, [tab, fetchLedger, fetchForecast, fetchPassbook, selectedPassbookMatId]);
+
+  useEffect(() => {
+    if (tab !== 'datewise' || !isValidDateStr(datewiseDate)) return;
+    const timer = setTimeout(() => {
+      fetchDatewiseSheet(datewiseDate);
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [tab, datewiseDate, fetchDatewiseSheet]);
 
   // Bulk shift row init
   useEffect(() => {
